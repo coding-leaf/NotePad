@@ -37,7 +37,13 @@ import android.view.View;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.widget.AdapterView;
 import android.widget.ListView;
+import android.widget.SearchView;
 import android.widget.SimpleCursorAdapter;
+import android.widget.TextView;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 
 /**
@@ -59,12 +65,19 @@ public class NotesList extends ListActivity {
      * The columns needed by the cursor adapter
      */
     private static final String[] PROJECTION = new String[] {
-            NotePad.Notes._ID, // 0
-            NotePad.Notes.COLUMN_NAME_TITLE, // 1
+            NotePad.Notes._ID,                          // 0
+            NotePad.Notes.COLUMN_NAME_TITLE,            // 1
+            NotePad.Notes.COLUMN_NAME_NOTE,             // 2
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE // 3
     };
 
     /** The index of the title column */
     private static final int COLUMN_INDEX_TITLE = 1;
+    private static final int COLUMN_INDEX_NOTE = 2;
+    private static final int COLUMN_INDEX_MODIFICATION_DATE = 3;
+
+    private SimpleCursorAdapter mAdapter;
+    private String mCurrentFilter = null;
 
     /**
      * onCreate is called when Android starts this Activity from scratch.
@@ -89,53 +102,160 @@ public class NotesList extends ListActivity {
             intent.setData(NotePad.Notes.CONTENT_URI);
         }
 
+        // Configure the ListView appearance: soft light gray-blue background without dividers
+        ListView listView = getListView();
+        listView.setBackgroundColor(0xFFF4F6F9);
+        listView.setDivider(null);
+        listView.setDividerHeight(0);
+        listView.setPadding(0, 8, 0, 8);
+        listView.setClipToPadding(false);
+
         /*
          * Sets the callback for context menu activation for the ListView. The listener is set
          * to be this Activity. The effect is that context menus are enabled for items in the
          * ListView, and the context menu is handled by a method in NotesList.
          */
-        getListView().setOnCreateContextMenuListener(this);
+        listView.setOnCreateContextMenuListener(this);
 
-        /* Performs a managed query. The Activity handles closing and requerying the cursor
-         * when needed.
-         *
-         * Please see the introductory note about performing provider operations on the UI thread.
-         */
-        Cursor cursor = managedQuery(
-            getIntent().getData(),            // Use the default content URI for the provider.
-            PROJECTION,                       // Return the note ID and title for each note.
-            null,                             // No where clause, return all records.
-            null,                             // No where clause, therefore no where column values.
-            NotePad.Notes.DEFAULT_SORT_ORDER  // Use the default sort order.
-        );
-
-        /*
-         * The following two arrays create a "map" between columns in the cursor and view IDs
-         * for items in the ListView. Each element in the dataColumns array represents
-         * a column name; each element in the viewID array represents the ID of a View.
-         * The SimpleCursorAdapter maps them in ascending order to determine where each column
-         * value will appear in the ListView.
-         */
-
-        // The names of the cursor columns to display in the view, initialized to the title column
-        String[] dataColumns = { NotePad.Notes.COLUMN_NAME_TITLE } ;
-
-        // The view IDs that will display the cursor columns, initialized to the TextView in
-        // noteslist_item.xml
-        int[] viewIDs = { android.R.id.text1 };
+        String[] dataColumns = {
+                NotePad.Notes.COLUMN_NAME_TITLE,
+                NotePad.Notes.COLUMN_NAME_NOTE,
+                NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE
+        };
+        int[] viewIDs = {
+                android.R.id.text1,
+                R.id.text_content,
+                R.id.text_time
+        };
 
         // Creates the backing adapter for the ListView.
-        SimpleCursorAdapter adapter
-            = new SimpleCursorAdapter(
-                      this,                             // The Context for the ListView
-                      R.layout.noteslist_item,          // Points to the XML for a list item
-                      cursor,                           // The cursor to get items from
-                      dataColumns,
-                      viewIDs
-              );
+        mAdapter = new SimpleCursorAdapter(
+                this,
+                R.layout.noteslist_item,
+                null,
+                dataColumns,
+                viewIDs,
+                0
+        ) {
+            private final SimpleDateFormat mMonthFormat = new SimpleDateFormat("yyyy年MM月", Locale.getDefault());
+            private final SimpleDateFormat mTimeFormat = new SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault());
+
+            @Override
+            public void bindView(View view, Context context, Cursor cursor) {
+                // 1. Month Header
+                TextView monthHeaderView = (TextView) view.findViewById(R.id.text_month_header);
+                long modified = cursor.getLong(COLUMN_INDEX_MODIFICATION_DATE);
+                Date noteDate = new Date(modified);
+                String currentMonth = mMonthFormat.format(noteDate);
+
+                boolean showHeader = false;
+                int position = cursor.getPosition();
+                if (position == 0) {
+                    showHeader = true;
+                } else {
+                    try {
+                        if (cursor.moveToPrevious()) {
+                            long prevModified = cursor.getLong(COLUMN_INDEX_MODIFICATION_DATE);
+                            String prevMonth = mMonthFormat.format(new Date(prevModified));
+                            if (!currentMonth.equals(prevMonth)) {
+                                showHeader = true;
+                            }
+                        } else {
+                            showHeader = true;
+                        }
+                    } finally {
+                        cursor.moveToPosition(position);
+                    }
+                }
+
+                if (monthHeaderView != null) {
+                    if (showHeader) {
+                        monthHeaderView.setText(currentMonth);
+                        monthHeaderView.setVisibility(View.VISIBLE);
+                    } else {
+                        monthHeaderView.setVisibility(View.GONE);
+                    }
+                }
+
+                // 2. Title (@android:id/text1)
+                TextView titleView = (TextView) view.findViewById(android.R.id.text1);
+                if (titleView != null) {
+                    String title = cursor.getString(COLUMN_INDEX_TITLE);
+                    titleView.setText(title);
+                }
+
+                // 3. Content summary (@+id/text_content)
+                TextView contentView = (TextView) view.findViewById(R.id.text_content);
+                if (contentView != null) {
+                    String note = cursor.getString(COLUMN_INDEX_NOTE);
+                    if (note != null) {
+                        note = note.replaceAll("[\\r\\n]+", " ").trim();
+                    }
+                    if (note != null && note.length() > 0) {
+                        contentView.setText(note);
+                    } else {
+                        contentView.setText(R.string.empty_note_content);
+                    }
+                }
+
+                // 4. Timestamp (@+id/text_time)
+                TextView timeView = (TextView) view.findViewById(R.id.text_time);
+                if (timeView != null) {
+                    timeView.setText(mTimeFormat.format(noteDate));
+                }
+            }
+        };
 
         // Sets the ListView's adapter to be the cursor adapter that was just created.
-        setListAdapter(adapter);
+        setListAdapter(mAdapter);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        performQuery(mCurrentFilter);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (mAdapter != null) {
+            mAdapter.changeCursor(null);
+        }
+    }
+
+    /**
+     * Performs a query on the ContentProvider, filtering by title or note content if queryText is present.
+     */
+    void performQuery(String queryText) {
+        mCurrentFilter = queryText;
+        Uri uri = getIntent().getData();
+        if (uri == null) {
+            uri = NotePad.Notes.CONTENT_URI;
+        }
+
+        String selection = null;
+        String[] selectionArgs = null;
+        if (queryText != null && queryText.trim().length() > 0) {
+            selection = NotePad.Notes.COLUMN_NAME_TITLE + " LIKE ? OR "
+                    + NotePad.Notes.COLUMN_NAME_NOTE + " LIKE ?";
+            String pattern = "%" + queryText.trim() + "%";
+            selectionArgs = new String[] { pattern, pattern };
+        }
+
+        Cursor cursor = getContentResolver().query(
+                uri,
+                PROJECTION,
+                selection,
+                selectionArgs,
+                NotePad.Notes.DEFAULT_SORT_ORDER
+        );
+
+        if (mAdapter != null) {
+            mAdapter.changeCursor(cursor);
+        } else if (cursor != null) {
+            cursor.close();
+        }
     }
 
     /**
@@ -156,6 +276,47 @@ public class NotesList extends ListActivity {
         // Inflate menu from XML resource
         MenuInflater inflater = getMenuInflater();
         inflater.inflate(R.menu.list_options_menu, menu);
+
+        // Bind SearchView
+        MenuItem searchItem = menu.findItem(R.id.menu_search);
+        if (searchItem != null) {
+            SearchView searchView = (SearchView) searchItem.getActionView();
+            if (searchView != null) {
+                searchView.setQueryHint(getString(R.string.search_hint));
+                searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+                    @Override
+                    public boolean onQueryTextSubmit(String query) {
+                        performQuery(query);
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onQueryTextChange(String newText) {
+                        performQuery(newText);
+                        return true;
+                    }
+                });
+                searchView.setOnCloseListener(new SearchView.OnCloseListener() {
+                    @Override
+                    public boolean onClose() {
+                        performQuery(null);
+                        return false;
+                    }
+                });
+            }
+            searchItem.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
+                @Override
+                public boolean onMenuItemActionExpand(MenuItem item) {
+                    return true;
+                }
+
+                @Override
+                public boolean onMenuItemActionCollapse(MenuItem item) {
+                    performQuery(null);
+                    return true;
+                }
+            });
+        }
 
         // Generate any additional actions that can be performed on the
         // overall list.  In a normal install, there are no additional

@@ -30,6 +30,9 @@
     <string name="menu_revert">Revert changes</string>
     <string name="menu_copy">Copy</string>
     <string name="menu_paste">Paste</string>
+    <string name="menu_search">Search</string>
+    <string name="search_hint">Search notes...</string>
+    <string name="empty_note_content">No content</string>
 
     <string name="button_ok">OK</string>
     <string name="text_title">Title:</string>
