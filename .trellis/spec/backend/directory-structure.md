@@ -35,15 +35,18 @@ NotePad/
 │               ├── drawable-hdpi/               # High-density bitmap drawables
 │               ├── drawable-ldpi/               # Low-density bitmap drawables
 │               ├── layout/                      # UI layout XML files
-│               │   ├── note_editor.xml          # Layout hosting NoteEditor$LinedEditText
-│               │   ├── noteslist_item.xml       # ListView card item layout (month header, icon, text1, summary, timestamp)
+│               │   ├── note_editor.xml          # Unified editor layout (inline title, meta bar, NoteEditor$LinedEditText)
+                │   ├── notes_list.xml           # Main list container (ListView, empty view, bottom-right FAB)
+│               │   ├── noteslist_item.xml       # ListView card item layout (month header, icon, text1, summary, timestamp, right-side edit/delete buttons)
 │               │   └── title_editor.xml         # Title editor dialog layout (EditText + OK Button)
 │               ├── menu/                        # Options and context menu definitions
 │               │   ├── editor_options_menu.xml  # Save, revert, delete options for NoteEditor
 │               │   ├── list_context_menu.xml    # Open, copy, delete context menu for NotesList
 │               │   └── list_options_menu.xml    # Search (SearchView), add, paste options for NotesList
 │               └── values/
-│                   └── strings.xml              # Localized UI string resources
+│                   ├── colors.xml               # Material color palette resources
+                    ├── strings.xml              # Localized UI string resources
+                    └── styles.xml               # AppTheme Material Light theme & status bar styles
 ├── gradle/
 │   └── wrapper/
 │       ├── gradle-wrapper.jar
