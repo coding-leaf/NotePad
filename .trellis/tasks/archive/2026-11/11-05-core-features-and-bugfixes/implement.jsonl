@@ -1,0 +1,5 @@
+{"file":".trellis/spec/backend/index.md","reason":"Project backend and Android architecture overview"}
+{"file":".trellis/spec/backend/directory-structure.md","reason":"Package, layout, menu, and drawable organization conventions"}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"NotePad contract columns, projections, and parameterized query rules"}
+{"file":".trellis/spec/backend/error-handling.md","reason":"Cursor null/empty safety and Activity lifecycle state handling"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Coding standards, API 11-23 compatibility, and test requirements"}
