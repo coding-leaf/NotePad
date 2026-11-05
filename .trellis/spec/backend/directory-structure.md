@@ -36,12 +36,12 @@ NotePad/
 │               ├── drawable-ldpi/               # Low-density bitmap drawables
 │               ├── layout/                      # UI layout XML files
 │               │   ├── note_editor.xml          # Layout hosting NoteEditor$LinedEditText
-│               │   ├── noteslist_item.xml       # ListView item layout (single TextView text1)
+│               │   ├── noteslist_item.xml       # ListView card item layout (month header, icon, text1, summary, timestamp)
 │               │   └── title_editor.xml         # Title editor dialog layout (EditText + OK Button)
 │               ├── menu/                        # Options and context menu definitions
 │               │   ├── editor_options_menu.xml  # Save, revert, delete options for NoteEditor
 │               │   ├── list_context_menu.xml    # Open, copy, delete context menu for NotesList
-│               │   └── list_options_menu.xml    # Add, paste options for NotesList
+│               │   └── list_options_menu.xml    # Search (SearchView), add, paste options for NotesList
 │               └── values/
 │                   └── strings.xml              # Localized UI string resources
 ├── gradle/

@@ -181,10 +181,14 @@ Activities must define static `PROJECTION` arrays and, where appropriate, compan
 ```java
 // In NotesList.java:
 private static final String[] PROJECTION = new String[] {
-    NotePad.Notes._ID,               // 0
-    NotePad.Notes.COLUMN_NAME_TITLE, // 1
+    NotePad.Notes._ID,                          // 0
+    NotePad.Notes.COLUMN_NAME_TITLE,            // 1
+    NotePad.Notes.COLUMN_NAME_NOTE,             // 2
+    NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE // 3
 };
 private static final int COLUMN_INDEX_TITLE = 1;
+private static final int COLUMN_INDEX_NOTE = 2;
+private static final int COLUMN_INDEX_MODIFICATION_DATE = 3;
 
 // In TitleEditor.java:
 private static final String[] PROJECTION = new String[] {

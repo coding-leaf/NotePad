@@ -53,7 +53,7 @@ private static final int COLUMN_INDEX_TITLE = 1;
 ### 2.2 Activity State Persistence on Pause (`onPause`)
 The note editor does not rely on an explicit "Save" button to persist data. Per Android application design guidelines:
 - Commit note edits to the ContentProvider inside `NoteEditor.onPause()`.
-- If an inserted note has zero content length when finishing, delete the initial empty note record and return `RESULT_CANCELED`.
+- If an inserted note has zero content length when finishing without an explicit Save (`!mExplicitSave`), delete the initial empty note record, return `RESULT_CANCELED`, and notify the user via `R.string.nothing_to_save`; if explicitly saved via `R.id.menu_save`, preserve the `<Untitled>` note.
 - Save transient instance state in `onSaveInstanceState(Bundle outState)` (e.g., `ORIGINAL_CONTENT`).
 
 ### 2.3 Manifest Intent Filter & MIME Type Preservation

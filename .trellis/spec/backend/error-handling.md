@@ -121,14 +121,17 @@ try {
 
 ---
 
-## 3. Empty Content Auto-Cleanup (`onPause`)
+## 3. Empty Content Auto-Cleanup vs. Explicit Save (`onPause`)
 
-In `NoteEditor.onPause()`, if an inserted note is left empty when the user navigates away, the empty record row is deleted rather than left as orphaned empty data:
+In `NoteEditor.onPause()`, distinguish between an explicit user save (`R.id.menu_save`, tracked via `mExplicitSave = true`) and navigating away with Back on an empty note:
+- If `isFinishing() && (length == 0) && !mExplicitSave`, delete the empty record row, set `RESULT_CANCELED`, and show a `Toast` with `R.string.nothing_to_save`.
+- If `mExplicitSave` is `true`, preserve the note with the default `<Untitled>` title even when `length == 0`.
 
 ```java
-if (isFinishing() && (length == 0)) {
+if (isFinishing() && (length == 0) && !mExplicitSave) {
     setResult(RESULT_CANCELED);
     deleteNote();
+    Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show();
 }
 ```
 
