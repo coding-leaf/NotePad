@@ -1,0 +1,8 @@
+{"file": ".trellis/tasks/00-bootstrap-guidelines/research/tech-stack-and-environment.md", "reason": "Verify specs match authoritative tech stack and environment"}
+{"file": ".trellis/tasks/00-bootstrap-guidelines/research/codebase-patterns.md", "reason": "Verify specs match actual codebase patterns"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Verify spec index and all spec files"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Verify directory structure spec"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "Verify database guidelines spec"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Verify error handling spec"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "Verify logging guidelines spec"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Verify quality guidelines spec"}

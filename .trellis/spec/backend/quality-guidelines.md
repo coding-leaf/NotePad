@@ -1,0 +1,108 @@
+# Quality Guidelines
+
+> Code quality standards, forbidden anti-patterns, required conventions, and testing protocols for NotePad.
+
+---
+
+## Overview
+
+The NotePad repository is an intentional reference implementation of pure Android Platform SDK patterns (API levels 11–23). Code written in this repository must maintain this clean, dependency-free architecture without introducing third-party abstractions or accidental regressions.
+
+---
+
+## 1. Forbidden Patterns
+
+### 1.1 Do NOT Introduce AndroidX, Support Library, or Third-Party Dependencies
+- **Forbidden**: Adding dependencies such as `androidx.appcompat:appcompat`, `androidx.core:core`, `com.google.android.material:material`, RxJava, Dagger, or Retrofit into `app/build.gradle`.
+- **Reason**: NotePad is designed as a standalone, zero-dependency platform SDK sample. Introducing AndroidX or external libraries breaks toolchain compatibility, changes base classes (`Activity` -> `AppCompatActivity`), and violates project architecture.
+- **Rule**: Rely strictly on standard Android Platform SDK classes (`android.app.Activity`, `android.app.ListActivity`, `android.content.ContentProvider`, `android.database.sqlite.SQLiteOpenHelper`).
+
+### 1.2 Do NOT Hardcode User-Facing Strings
+- **Forbidden**: Hardcoding English text in Java code (e.g., `setTitle("Notes")` or `mText.setText("An error occurred")`) or in XML layouts.
+- **Reason**: Violates Android localization and resource management standards.
+- **Rule**: All user-visible strings must be defined in `app/src/main/res/values/strings.xml` and referenced via `R.string.<name>`.
+
+### 1.3 Do NOT Omit Columns from `NotePadProvider.sNotesProjectionMap`
+- **Forbidden**: Adding a column to the `notes` SQL schema in `DatabaseHelper` without declaring it in `NotePadProvider.sNotesProjectionMap`.
+- **Reason**: `SQLiteQueryBuilder` uses `sNotesProjectionMap` to validate and map queried columns. Missing columns result in an `IllegalArgumentException` at runtime when queried.
+
+### 1.4 Do NOT Mutate Database Without Invoking `notifyChange()`
+- **Forbidden**: Calling `db.insert()`, `db.update()`, or `db.delete()` in `NotePadProvider` without immediately calling `getContext().getContentResolver().notifyChange(uri, null)`.
+- **Reason**: Live cursors, UI adapters (`SimpleCursorAdapter`), and registered content observers rely on change notifications to refresh UI lists.
+
+### 1.5 Do NOT Bypass Contract Constants
+- **Forbidden**: Using raw string literals for table names (`"notes"`), column names (`"title"`), authorities (`"com.google.provider.NotePad"`), or URI strings in activities or helpers.
+- **Rule**: Always import and use `NotePad.Notes.TABLE_NAME`, `NotePad.Notes.COLUMN_NAME_TITLE`, `NotePad.Notes.CONTENT_URI`, etc.
+
+---
+
+## 2. Required Patterns
+
+### 2.1 Static Projection Arrays and Index Constants
+To maximize query performance and avoid dynamic column index resolution overhead in UI rendering loops, every Activity querying the database must define static projection arrays and accompanying integer column indexes:
+
+```java
+// app/src/main/java/com/example/android/notepad/NotesList.java
+private static final String[] PROJECTION = new String[] {
+    NotePad.Notes._ID,               // 0
+    NotePad.Notes.COLUMN_NAME_TITLE, // 1
+};
+private static final int COLUMN_INDEX_TITLE = 1;
+```
+
+### 2.2 Activity State Persistence on Pause (`onPause`)
+The note editor does not rely on an explicit "Save" button to persist data. Per Android application design guidelines:
+- Commit note edits to the ContentProvider inside `NoteEditor.onPause()`.
+- If an inserted note has zero content length when finishing, delete the initial empty note record and return `RESULT_CANCELED`.
+- Save transient instance state in `onSaveInstanceState(Bundle outState)` (e.g., `ORIGINAL_CONTENT`).
+
+### 2.3 Manifest Intent Filter & MIME Type Preservation
+Preserve the custom MIME types and Intent actions declared in `AndroidManifest.xml`:
+- Directory MIME type: `vnd.android.cursor.dir/vnd.google.note`
+- Item MIME type: `vnd.android.cursor.item/vnd.google.note`
+- Actions: `com.android.notepad.action.EDIT_NOTE`, `com.android.notepad.action.EDIT_TITLE`
+
+---
+
+## 3. Testing Requirements
+
+### 3.1 ContentProvider Testing (`NotePadProviderTest.java`)
+- Extends `ProviderTestCase2<NotePadProvider>`.
+- Provider tests run in a mock-isolated environment using `MockContentResolver` and an isolated SQLite database that is created and destroyed per test.
+- Every CRUD route, URI matching behavior, projection map check, default values assignment, and asset streaming (`openPipeHelper`) must have a corresponding test method.
+
+### 3.2 Activity Launch Testing (`NotePadActivityTest.java`)
+- Extends `ActivityInstrumentationTestCase2<NotesList>`.
+- Verifies successful activity startup and non-null activity instance on launch.
+
+---
+
+## 4. Code Review Checklist
+
+Before approving or merging changes, verify each item:
+
+- [ ] **Zero External Dependencies**: `app/build.gradle` has not added any external dependencies.
+- [ ] **Contract Compliance**: All database operations use `NotePad.java` constants.
+- [ ] **Projection Map Synchronization**: Any new column in `notes` is registered in `sNotesProjectionMap`.
+- [ ] **Change Notifications**: All provider mutations trigger `notifyChange(uri, null)`.
+- [ ] **String Externalization**: All new strings exist in `res/values/strings.xml`.
+- [ ] **No Hardcoded Column Indexes**: Projection columns and index constants remain aligned.
+- [ ] **Exception Handling & Logging**: Errors are logged with `TAG` and `Throwable` passed to `Log.e`.
+- [ ] **Build & Test Verification**: Code passes `./gradlew assembleDebug` and `./gradlew compileDebugAndroidTestSources`.
+
+---
+
+## 5. Verification Commands
+
+Run the following Gradle commands to verify quality:
+
+```bash
+# Clean and assemble debug APK
+./gradlew clean assembleDebug
+
+# Compile main and androidTest sources
+./gradlew compileDebugSources compileDebugAndroidTestSources
+
+# Run unit tests
+./gradlew test
+```
