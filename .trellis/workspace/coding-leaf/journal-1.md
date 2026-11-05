@@ -51,3 +51,27 @@ Fixed empty note explicit save vs back discard, fixed clipboard paste column ind
 ### Status
 
 [OK] **Completed**
+
+
+## Session 3: Modern UI & UX Upgrade: Material Theme, FAB, Card Right-Side Actions, Inline Title Editor & Paper Themes
+<!-- trellis-session: v=2 fp=884a64e53fa20852 -->
+
+**Date**: 2026-11-05
+**Task**: Modern UI & UX Upgrade: Material Theme, FAB, Card Right-Side Actions, Inline Title Editor & Paper Themes
+**Branch**: `main`
+
+### Summary
+
+Upgraded NotePad to Material Light theme with modern status bar, added bottom-right floating + button (FAB) and empty state view, moved Edit and Delete buttons to the right side of each note card, upgraded NoteEditor with inline title + body co-editing, live character count metadata bar, and 4 eye-care paper background themes, verified 22 instrumentation tests on emulator, and updated backend specs.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3c81838` | docs(spec): document modern UI layouts and ListView child button focusability contract |
+| `2953f86` | feat(editor): support inline title+body editing, live character count, and eye-care paper themes |
+| `ca539fa` | feat(ui): upgrade to Material Light theme with modern status bar, FAB, and card right-side edit/delete actions |
+
+### Status
+
+[OK] **Completed**
