@@ -5,6 +5,20 @@
           android:alphabeticShortcut='s'
           android:title="@string/menu_save"
           android:showAsAction="ifRoom|withText" />
+    <item android:id="@+id/menu_bg_color"
+          android:title="@string/menu_bg_color"
+          android:showAsAction="ifRoom">
+        <menu>
+            <item android:id="@+id/menu_bg_white"
+                  android:title="@string/color_white" />
+            <item android:id="@+id/menu_bg_warm"
+                  android:title="@string/color_warm" />
+            <item android:id="@+id/menu_bg_green"
+                  android:title="@string/color_green" />
+            <item android:id="@+id/menu_bg_blue"
+                  android:title="@string/color_blue" />
+        </menu>
+    </item>
     <item android:id="@+id/menu_revert"
           android:icon="@drawable/ic_menu_revert"
           android:title="@string/menu_revert" />
