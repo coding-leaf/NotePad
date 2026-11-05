@@ -43,55 +43,99 @@
         android:layout_marginTop="4dp"
         android:layout_marginBottom="4dp"
         android:background="@drawable/bg_note_card"
-        android:orientation="vertical"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
         android:padding="14dp">
 
-        <!-- Top row: icon + title -->
+        <!-- Left: main content column -->
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- Title row: icon + title -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginRight="10dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_note_doc" />
+
+                <TextView
+                    android:id="@android:id/text1"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="#1D2129"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Middle row: content summary -->
+            <TextView
+                android:id="@+id/text_content"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:lineSpacingExtra="2dp"
+                android:maxLines="2"
+                android:textColor="#6E7681"
+                android:textSize="13sp" />
+
+            <!-- Bottom row: timestamp -->
+            <TextView
+                android:id="@+id/text_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="#86909C"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Right: quick actions (Edit & Delete) -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="8dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
+            <ImageButton
+                android:id="@+id/btn_item_edit"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:layout_marginRight="10dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_note_doc" />
+                android:background="@drawable/bg_icon_button"
+                android:contentDescription="@string/action_edit"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_action_edit" />
 
-            <TextView
-                android:id="@android:id/text1"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:singleLine="true"
-                android:textColor="#1D2129"
-                android:textSize="17sp"
-                android:textStyle="bold" />
+            <ImageButton
+                android:id="@+id/btn_item_delete"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginLeft="4dp"
+                android:background="@drawable/bg_icon_button"
+                android:contentDescription="@string/action_delete"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_action_delete" />
+
         </LinearLayout>
-
-        <!-- Middle row: content summary -->
-        <TextView
-            android:id="@+id/text_content"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:ellipsize="end"
-            android:lineSpacingExtra="2dp"
-            android:maxLines="2"
-            android:textColor="#6E7681"
-            android:textSize="14sp" />
-
-        <!-- Bottom row: timestamp -->
-        <TextView
-            android:id="@+id/text_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textColor="#86909C"
-            android:textSize="12sp" />
 
     </LinearLayout>
 

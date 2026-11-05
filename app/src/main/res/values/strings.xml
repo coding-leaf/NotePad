@@ -43,4 +43,41 @@
     <string name="error_title">Error</string>
     <string name="error_message">Error loading note</string>
     <string name="nothing_to_save">There is nothing to save</string>
+
+    <!-- Date and time formats -->
+    <string name="month_header_format">MMMM yyyy</string>
+    <string name="date_time_format">yyyy.MM.dd HH:mm</string>
+
+    <!-- Empty state strings -->
+    <string name="empty_notes_title">No notes yet</string>
+    <string name="empty_notes_subtitle">Tap + to create your first note</string>
+
+    <!-- Card and FAB action strings -->
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_fab_add">New note</string>
+
+    <!-- Delete confirmation dialog strings -->
+    <string name="dialog_delete_title">Delete note</string>
+    <string name="dialog_delete_message">Are you sure you want to delete this note?</string>
+    <string name="dialog_delete_confirm">Delete</string>
+    <string name="dialog_delete_cancel">Cancel</string>
+    <string name="note_deleted">Note deleted</string>
+
+    <!-- Sort menu strings -->
+    <string name="menu_sort">Sort by</string>
+    <string name="menu_sort_modified">Modified date</string>
+    <string name="menu_sort_created">Created date</string>
+    <string name="menu_sort_title">Title (A–Z)</string>
+
+    <!-- Editor inline title and metadata strings -->
+    <string name="hint_note_title">Title</string>
+    <string name="note_meta_format">%1$s · %2$d chars</string>
+
+    <!-- Eye-care paper background options -->
+    <string name="menu_bg_color">Paper Color</string>
+    <string name="color_white">Pure White</string>
+    <string name="color_warm">Warm Cream</string>
+    <string name="color_green">Eye-Care Green</string>
+    <string name="color_blue">Geek Blue</string>
 </resources>

@@ -6,14 +6,26 @@
           android:title="@string/menu_search"
           android:actionViewClass="android.widget.SearchView"
           android:showAsAction="always|collapseActionView" />
-    <!--  This is our one standard application action (creating a new note). -->
+    <!-- Sort sub-menu -->
+    <item android:id="@+id/menu_sort"
+          android:title="@string/menu_sort"
+          android:showAsAction="ifRoom">
+        <menu>
+            <item android:id="@+id/menu_sort_modified"
+                  android:title="@string/menu_sort_modified" />
+            <item android:id="@+id/menu_sort_created"
+                  android:title="@string/menu_sort_created" />
+            <item android:id="@+id/menu_sort_title"
+                  android:title="@string/menu_sort_title" />
+        </menu>
+    </item>
+    <!--  Standard application action (creating a new note). -->
     <item android:id="@+id/menu_add"
           android:icon="@drawable/ic_menu_compose"
           android:title="@string/menu_add"
           android:alphabeticShortcut='a'
-          android:showAsAction="always" />
-    <!--  If there is currently data in the clipboard, this adds a PASTE menu item to the menu
-          so that the user can paste in the data.. -->
+          android:showAsAction="ifRoom" />
+    <!--  Paste clipboard data into a new note -->
     <item android:id="@+id/menu_paste"
           android:icon="@drawable/ic_menu_compose"
           android:title="@string/menu_paste"

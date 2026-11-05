@@ -33,7 +33,7 @@
 
         <activity android:name="NotesList"
             android:label="@string/title_notes_list"
-            android:theme="@android:style/Theme.Holo.Light.DarkActionBar">
+            android:theme="@style/AppTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -53,7 +53,7 @@
         </activity>
 
         <activity android:name="NoteEditor"
-            android:theme="@android:style/Theme.Holo.Light"
+            android:theme="@style/AppTheme"
             android:screenOrientation="sensor"
             android:configChanges="keyboardHidden|orientation"
         >
