@@ -119,6 +119,11 @@ public class NotePadProviderTest extends ProviderTestCase2<NotePadProvider> {
          * a database object from the helper.
          */
         mDb = getProvider().getOpenHelperForTest().getWritableDatabase();
+        mDb.delete(NotePad.Notes.TABLE_NAME, null, null);
+        try {
+            mDb.execSQL("DELETE FROM sqlite_sequence WHERE name='" + NotePad.Notes.TABLE_NAME + "'");
+        } catch (Exception ignored) {
+        }
     }
 
     /*

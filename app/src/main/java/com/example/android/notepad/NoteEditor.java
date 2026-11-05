@@ -39,6 +39,7 @@ import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.widget.EditText;
+import android.widget.Toast;
 
 /**
  * This Activity handles "editing" a note, where editing is responding to
@@ -79,6 +80,7 @@ public class NoteEditor extends Activity {
     private Cursor mCursor;
     private EditText mText;
     private String mOriginalContent;
+    private boolean mExplicitSave = false;
 
     /**
      * Defines a custom EditText View that draws lines between each line of text that is displayed.
@@ -356,9 +358,10 @@ public class NoteEditor extends Activity {
              * even if the note was being edited, the assumption being that the user wanted to
              * "clear out" (delete) the note.
              */
-            if (isFinishing() && (length == 0)) {
+            if (isFinishing() && (length == 0) && !mExplicitSave) {
                 setResult(RESULT_CANCELED);
                 deleteNote();
+                Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show();
 
                 /*
                  * Writes the edits to the provider. The note has been edited if an existing note was
@@ -370,7 +373,7 @@ public class NoteEditor extends Activity {
                 // Creates a map to contain the new values for the columns
                 updateNote(text, null);
             } else if (mState == STATE_INSERT) {
-                updateNote(text, text);
+                updateNote(text, null);
                 mState = STATE_EDIT;
           }
         }
@@ -436,8 +439,10 @@ public class NoteEditor extends Activity {
         // Handle all of the possible menu actions.
         int id = item.getItemId();
         if(id== R.id.menu_save) {
+            mExplicitSave = true;
             String text = mText.getText().toString();
             updateNote(text, null);
+            mState = STATE_EDIT;
             finish();
         } else if (id == R.id.menu_delete) {
             deleteNote();
@@ -492,8 +497,8 @@ public class NoteEditor extends Activity {
                 // (moveToFirst() returns true), then this gets the note data from it.
                 if (orig != null) {
                     if (orig.moveToFirst()) {
-                        int colNoteIndex = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_NOTE);
-                        int colTitleIndex = mCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE);
+                        int colNoteIndex = orig.getColumnIndex(NotePad.Notes.COLUMN_NAME_NOTE);
+                        int colTitleIndex = orig.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE);
                         text = orig.getString(colNoteIndex);
                         title = orig.getString(colTitleIndex);
                     }
@@ -535,16 +540,20 @@ public class NoteEditor extends Activity {
                 // Get the note's length
                 int length = text.length();
 
-                // Sets the title by getting a substring of the text that is 31 characters long
-                // or the number of characters in the note plus one, whichever is smaller.
-                title = text.substring(0, Math.min(30, length));
+                if (length == 0) {
+                    title = Resources.getSystem().getString(android.R.string.untitled);
+                } else {
+                    // Sets the title by getting a substring of the text that is 31 characters long
+                    // or the number of characters in the note plus one, whichever is smaller.
+                    title = text.substring(0, Math.min(30, length));
   
-                // If the resulting length is more than 30 characters, chops off any
-                // trailing spaces
-                if (length > 30) {
-                    int lastSpace = title.lastIndexOf(' ');
-                    if (lastSpace > 0) {
-                        title = title.substring(0, lastSpace);
+                    // If the resulting length is more than 30 characters, chops off any
+                    // trailing spaces
+                    if (length > 30) {
+                        int lastSpace = title.lastIndexOf(' ');
+                        if (lastSpace > 0) {
+                            title = title.substring(0, lastSpace);
+                        }
                     }
                 }
             }
