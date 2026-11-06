@@ -1,0 +1,5 @@
+{"file":".trellis/spec/backend/index.md","reason":"Backend tech stack baseline and pre-development checklist"}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"Schema migration protocol (v2 -> v3), contract constants, and projection map rules"}
+{"file":".trellis/spec/backend/directory-structure.md","reason":"Project file layout and resource naming conventions"}
+{"file":".trellis/spec/backend/error-handling.md","reason":"ContentProvider and Activity error handling patterns"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Pure Android SDK discipline, string externalization, and test requirements"}
