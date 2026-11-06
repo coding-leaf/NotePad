@@ -37,7 +37,7 @@ NotePad/
 │               ├── layout/                      # UI layout XML files
 │               │   ├── note_editor.xml          # Unified editor layout (inline title, meta bar, NoteEditor$LinedEditText)
                 │   ├── notes_list.xml           # Main list container (ListView, empty view, bottom-right FAB)
-│               │   ├── noteslist_item.xml       # ListView card item layout (month header, icon, text1, summary, timestamp, right-side edit/delete buttons)
+│               │   ├── noteslist_item.xml       # ListView card item layout (month header, icon, text1, summary, timestamp, category badge, right-side delete button)
 │               │   └── title_editor.xml         # Title editor dialog layout (EditText + OK Button)
 │               ├── menu/                        # Options and context menu definitions
 │               │   ├── editor_options_menu.xml  # Save, revert, delete options for NoteEditor

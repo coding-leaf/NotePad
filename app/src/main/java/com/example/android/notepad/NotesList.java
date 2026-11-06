@@ -28,8 +28,14 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.ContextMenu;
 import android.view.Menu;
@@ -45,7 +51,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -65,7 +73,8 @@ public class NotesList extends ListActivity {
             NotePad.Notes._ID,                          // 0
             NotePad.Notes.COLUMN_NAME_TITLE,            // 1
             NotePad.Notes.COLUMN_NAME_NOTE,             // 2
-            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE // 3
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 3
+            NotePad.Notes.COLUMN_NAME_CATEGORY          // 4
     };
 
     /** The index of the columns */
@@ -73,10 +82,54 @@ public class NotesList extends ListActivity {
     private static final int COLUMN_INDEX_TITLE = 1;
     private static final int COLUMN_INDEX_NOTE = 2;
     private static final int COLUMN_INDEX_MODIFICATION_DATE = 3;
+    private static final int COLUMN_INDEX_CATEGORY = 4;
 
     private SimpleCursorAdapter mAdapter;
     private String mCurrentFilter = null;
+    private String mCurrentCategory = null; // null = all, "" = uncategorized, non-empty = specific
     private String mSortOrder = NotePad.Notes.DEFAULT_SORT_ORDER;
+
+    private TextView mEmptyTitleView;
+    private TextView mEmptySubtitleView;
+
+    /**
+     * Highlights search keywords with soft blue background, bold royal blue text.
+     */
+    CharSequence highlightText(String text, String query) {
+        if (text == null) {
+            return "";
+        }
+        if (query == null || query.trim().length() == 0) {
+            return text;
+        }
+
+        String trimmedQuery = query.trim();
+        int queryLen = trimmedQuery.length();
+        int textLen = text.length();
+        if (queryLen > textLen) {
+            return text;
+        }
+
+        SpannableString spannable = null;
+        for (int i = 0; i <= textLen - queryLen; ) {
+            if (text.regionMatches(true, i, trimmedQuery, 0, queryLen)) {
+                if (spannable == null) {
+                    spannable = new SpannableString(text);
+                }
+                int end = i + queryLen;
+                spannable.setSpan(new BackgroundColorSpan(0xFFDBEAFE),
+                        i, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                spannable.setSpan(new ForegroundColorSpan(0xFF2563EB),
+                        i, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                spannable.setSpan(new StyleSpan(Typeface.BOLD),
+                        i, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                i += queryLen;
+            } else {
+                i++;
+            }
+        }
+        return (spannable != null) ? spannable : text;
+    }
 
     /**
      * onCreate is called when Android starts this Activity from scratch.
@@ -96,6 +149,10 @@ public class NotesList extends ListActivity {
         if (intent.getData() == null) {
             intent.setData(NotePad.Notes.CONTENT_URI);
         }
+
+        // Configure empty state views
+        mEmptyTitleView = (TextView) findViewById(R.id.empty_title);
+        mEmptySubtitleView = (TextView) findViewById(R.id.empty_subtitle);
 
         // Configure the ListView
         ListView listView = getListView();
@@ -141,6 +198,7 @@ public class NotesList extends ListActivity {
             public void bindView(View view, Context context, Cursor cursor) {
                 final long noteId = cursor.getLong(COLUMN_INDEX_ID);
                 final String noteTitle = cursor.getString(COLUMN_INDEX_TITLE);
+                final String category = cursor.getString(COLUMN_INDEX_CATEGORY);
 
                 // 1. Month Header (only displayed when sorted by modification date)
                 TextView monthHeaderView = (TextView) view.findViewById(R.id.text_month_header);
@@ -179,13 +237,13 @@ public class NotesList extends ListActivity {
                     }
                 }
 
-                // 2. Title (@android:id/text1)
+                // 2. Title (@android:id/text1) with search highlight
                 TextView titleView = (TextView) view.findViewById(android.R.id.text1);
                 if (titleView != null) {
-                    titleView.setText(noteTitle);
+                    titleView.setText(highlightText(noteTitle, mCurrentFilter));
                 }
 
-                // 3. Content summary (@+id/text_content)
+                // 3. Content summary (@+id/text_content) with search highlight
                 TextView contentView = (TextView) view.findViewById(R.id.text_content);
                 if (contentView != null) {
                     String note = cursor.getString(COLUMN_INDEX_NOTE);
@@ -193,7 +251,7 @@ public class NotesList extends ListActivity {
                         note = note.replaceAll("[\\r\\n]+", " ").trim();
                     }
                     if (note != null && note.length() > 0) {
-                        contentView.setText(note);
+                        contentView.setText(highlightText(note, mCurrentFilter));
                     } else {
                         contentView.setText(R.string.empty_note_content);
                     }
@@ -205,18 +263,15 @@ public class NotesList extends ListActivity {
                     timeView.setText(timeFormat.format(noteDate));
                 }
 
-                // 5. Card right-side Edit action button
-                View btnEdit = view.findViewById(R.id.btn_item_edit);
-                if (btnEdit != null) {
-                    btnEdit.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            Uri noteUri = ContentUris.withAppendedId(getIntent().getData(), noteId);
-                            startActivity(new Intent(Intent.ACTION_EDIT, noteUri));
-                        }
-                    });
-                    btnEdit.setFocusable(false);
-                    btnEdit.setFocusableInTouchMode(false);
+                // 5. Category badge (@+id/text_category_badge)
+                TextView categoryBadge = (TextView) view.findViewById(R.id.text_category_badge);
+                if (categoryBadge != null) {
+                    if (category != null && category.trim().length() > 0) {
+                        categoryBadge.setText(category.trim());
+                        categoryBadge.setVisibility(View.VISIBLE);
+                    } else {
+                        categoryBadge.setVisibility(View.GONE);
+                    }
                 }
 
                 // 6. Card right-side Delete action button
@@ -241,6 +296,7 @@ public class NotesList extends ListActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        updateActivityTitle();
         performQuery(mCurrentFilter);
     }
 
@@ -253,22 +309,97 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * Performs a query on the ContentProvider, filtering by title or note content if queryText is present.
+     * Updates empty state title and subtitle depending on whether search or category filter is active.
+     */
+    private void updateEmptyState() {
+        if (mEmptyTitleView == null || mEmptySubtitleView == null) {
+            return;
+        }
+        boolean isFiltered = (mCurrentFilter != null && mCurrentFilter.trim().length() > 0)
+                || (mCurrentCategory != null);
+        if (isFiltered) {
+            mEmptyTitleView.setText(R.string.empty_search_title);
+            mEmptySubtitleView.setText(R.string.empty_search_subtitle);
+        } else {
+            mEmptyTitleView.setText(R.string.empty_notes_title);
+            mEmptySubtitleView.setText(R.string.empty_notes_subtitle);
+        }
+    }
+
+    /**
+     * Updates top Activity title to reflect current category filter.
+     */
+    private void updateActivityTitle() {
+        if (mCurrentCategory == null) {
+            setTitle(R.string.title_notes_list);
+        } else if (mCurrentCategory.length() == 0) {
+            setTitle(getString(R.string.title_notes_list) + " · "
+                    + getString(R.string.filter_category_uncategorized));
+        } else {
+            setTitle(getString(R.string.title_notes_list) + " · " + mCurrentCategory);
+        }
+    }
+
+    /**
+     * Sets current category filter and refreshes the list query.
+     */
+    void setCategoryFilter(String category) {
+        mCurrentCategory = category;
+        updateActivityTitle();
+        performQuery(mCurrentFilter);
+    }
+
+    /**
+     * Gets active category filter.
+     */
+    String getCurrentCategory() {
+        return mCurrentCategory;
+    }
+
+    /**
+     * Performs a query on the ContentProvider, filtering by title, note content, and current category.
      */
     void performQuery(String queryText) {
         mCurrentFilter = queryText;
+
         Uri uri = getIntent().getData();
         if (uri == null) {
             uri = NotePad.Notes.CONTENT_URI;
         }
 
+        List<String> selectionParts = new ArrayList<String>();
+        List<String> selectionArgsList = new ArrayList<String>();
+
+        if (queryText != null && queryText.trim().length() > 0) {
+            selectionParts.add("(" + NotePad.Notes.COLUMN_NAME_TITLE + " LIKE ? OR "
+                    + NotePad.Notes.COLUMN_NAME_NOTE + " LIKE ?)");
+            String pattern = "%" + queryText.trim() + "%";
+            selectionArgsList.add(pattern);
+            selectionArgsList.add(pattern);
+        }
+
+        if (mCurrentCategory != null) {
+            if (mCurrentCategory.length() == 0) {
+                selectionParts.add("(" + NotePad.Notes.COLUMN_NAME_CATEGORY + " IS NULL OR "
+                        + NotePad.Notes.COLUMN_NAME_CATEGORY + " = '')");
+            } else {
+                selectionParts.add(NotePad.Notes.COLUMN_NAME_CATEGORY + " = ?");
+                selectionArgsList.add(mCurrentCategory);
+            }
+        }
+
         String selection = null;
         String[] selectionArgs = null;
-        if (queryText != null && queryText.trim().length() > 0) {
-            selection = NotePad.Notes.COLUMN_NAME_TITLE + " LIKE ? OR "
-                    + NotePad.Notes.COLUMN_NAME_NOTE + " LIKE ?";
-            String pattern = "%" + queryText.trim() + "%";
-            selectionArgs = new String[] { pattern, pattern };
+        if (!selectionParts.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < selectionParts.size(); i++) {
+                if (i > 0) {
+                    sb.append(" AND ");
+                }
+                sb.append(selectionParts.get(i));
+            }
+            selection = sb.toString();
+            selectionArgs = selectionArgsList.toArray(new String[selectionArgsList.size()]);
         }
 
         Cursor cursor = getContentResolver().query(
@@ -284,6 +415,79 @@ public class NotesList extends ListActivity {
         } else if (cursor != null) {
             cursor.close();
         }
+
+        updateEmptyState();
+    }
+
+    /**
+     * Shows a dynamic category filter dialog querying all non-empty user categories.
+     */
+    void showCategoryFilterDialog() {
+        Cursor catCursor = getContentResolver().query(
+                NotePad.Notes.CONTENT_URI,
+                new String[] { NotePad.Notes.COLUMN_NAME_CATEGORY },
+                null,
+                null,
+                NotePad.Notes.COLUMN_NAME_CATEGORY + " ASC"
+        );
+
+        final List<String> categories = new ArrayList<String>();
+        if (catCursor != null) {
+            try {
+                while (catCursor.moveToNext()) {
+                    String cat = catCursor.getString(0);
+                    if (cat != null) {
+                        cat = cat.trim();
+                        if (cat.length() > 0 && !categories.contains(cat)) {
+                            categories.add(cat);
+                        }
+                    }
+                }
+            } finally {
+                catCursor.close();
+            }
+        }
+
+        if (categories.isEmpty() && mCurrentCategory == null) {
+            Toast.makeText(this, R.string.no_custom_categories, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        final List<String> items = new ArrayList<String>();
+        items.add(getString(R.string.filter_category_all));
+        items.addAll(categories);
+        items.add(getString(R.string.filter_category_uncategorized));
+
+        int checkedItem = 0;
+        if (mCurrentCategory == null) {
+            checkedItem = 0;
+        } else if (mCurrentCategory.length() == 0) {
+            checkedItem = items.size() - 1;
+        } else {
+            int idx = categories.indexOf(mCurrentCategory);
+            checkedItem = (idx >= 0) ? idx + 1 : 0;
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.filter_category_title)
+                .setSingleChoiceItems(items.toArray(new String[items.size()]), checkedItem,
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface dialog, int which) {
+                                if (which == 0) {
+                                    mCurrentCategory = null;
+                                } else if (which == items.size() - 1) {
+                                    mCurrentCategory = "";
+                                } else {
+                                    mCurrentCategory = categories.get(which - 1);
+                                }
+                                updateActivityTitle();
+                                performQuery(mCurrentFilter);
+                                dialog.dismiss();
+                            }
+                        })
+                .setNegativeButton(R.string.dialog_delete_cancel, null)
+                .show();
     }
 
     /**
@@ -426,6 +630,9 @@ public class NotesList extends ListActivity {
         int id = item.getItemId();
         if (id == R.id.menu_add) {
             startActivity(new Intent(Intent.ACTION_INSERT, getIntent().getData()));
+            return true;
+        } else if (id == R.id.menu_category_filter) {
+            showCategoryFilterDialog();
             return true;
         } else if (id == R.id.menu_paste) {
             startActivity(new Intent(Intent.ACTION_PASTE, getIntent().getData()));

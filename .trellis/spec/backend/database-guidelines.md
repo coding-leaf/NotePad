@@ -43,6 +43,7 @@ public final class NotePad {
         public static final String COLUMN_NAME_NOTE = "note";
         public static final String COLUMN_NAME_CREATE_DATE = "created";
         public static final String COLUMN_NAME_MODIFICATION_DATE = "modified";
+        public static final String COLUMN_NAME_CATEGORY = "category";
     }
 }
 ```
@@ -88,7 +89,7 @@ static class DatabaseHelper extends SQLiteOpenHelper {
 ```
 
 - **Database Name**: `DATABASE_NAME = "note_pad.db"`.
-- **Database Version**: `DATABASE_VERSION = 2`.
+- **Database Version**: `DATABASE_VERSION = 3` (migrates v2 -> v3 via `ALTER TABLE notes ADD COLUMN category TEXT DEFAULT ''` without data loss).
 - **Visibility**: Package-private constructor and class visibility so `NotePadProviderTest` can call `getOpenHelperForTest()` in test suites.
 
 ### URI Matching & Projection Maps
@@ -179,16 +180,18 @@ static {
 Activities must define static `PROJECTION` arrays and, where appropriate, companion column index constants. This eliminates slow, repetitive `cursor.getColumnIndex()` calls in list binding and frequent UI updates:
 
 ```java
-// In NotesList.java:
+// In NotesList.java and NoteEditor.java:
 private static final String[] PROJECTION = new String[] {
     NotePad.Notes._ID,                          // 0
     NotePad.Notes.COLUMN_NAME_TITLE,            // 1
     NotePad.Notes.COLUMN_NAME_NOTE,             // 2
-    NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE // 3
+    NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 3
+    NotePad.Notes.COLUMN_NAME_CATEGORY          // 4
 };
 private static final int COLUMN_INDEX_TITLE = 1;
 private static final int COLUMN_INDEX_NOTE = 2;
 private static final int COLUMN_INDEX_MODIFICATION_DATE = 3;
+private static final int COLUMN_INDEX_CATEGORY = 4;
 
 // In TitleEditor.java:
 private static final String[] PROJECTION = new String[] {

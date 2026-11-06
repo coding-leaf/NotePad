@@ -23,6 +23,7 @@ import android.test.ActivityInstrumentationTestCase2;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.ListView;
+import android.widget.TextView;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -258,10 +259,10 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
     }
 
     /**
-     * Verifies that the card right-side Edit button and the list item row are both clickable
-     * and do not block each other.
+     * Verifies that the card right-side Delete button exists, does not steal focus,
+     * and clicking the card item row launches NoteEditor.
      */
-    public void testCardRightSideEditActionAndItemClick() throws Throwable {
+    public void testCardItemClickAndRightSideDelete() throws Throwable {
         final NotesList activity = getActivity();
         final ContentResolver resolver = activity.getContentResolver();
 
@@ -270,6 +271,7 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         ContentValues v = new ContentValues();
         v.put(NotePad.Notes.COLUMN_NAME_TITLE, "CardClickNote");
         v.put(NotePad.Notes.COLUMN_NAME_NOTE, "Card test note body");
+        v.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "Work");
         android.net.Uri uri = resolver.insert(NotePad.Notes.CONTENT_URI, v);
         assertNotNull(uri);
 
@@ -283,12 +285,10 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         assertEquals(1, activity.getListAdapter().getCount());
 
         final ListView listView = activity.getListView();
-        // Wait for views to layout
         getInstrumentation().waitForIdleSync();
 
         View firstItem = listView.getChildAt(0);
         if (firstItem == null) {
-            // In case not yet laid out, request layout
             runTestOnUiThread(new Runnable() {
                 @Override
                 public void run() {
@@ -300,29 +300,164 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         }
         assertNotNull("First list item view should be laid out", firstItem);
 
-        View btnEdit = firstItem.findViewById(R.id.btn_item_edit);
         View btnDelete = firstItem.findViewById(R.id.btn_item_delete);
-        assertNotNull("btn_item_edit should exist", btnEdit);
         assertNotNull("btn_item_delete should exist", btnDelete);
-
-        // Verify focusability flags do not steal row click
-        assertFalse("btn_item_edit focusable must be false", btnEdit.isFocusable());
         assertFalse("btn_item_delete focusable must be false", btnDelete.isFocusable());
 
-        // Verify clicking btn_item_edit launches NoteEditor
+        // Category badge should be visible
+        TextView badge = (TextView) firstItem.findViewById(R.id.text_category_badge);
+        assertNotNull("badge should exist", badge);
+        assertEquals(View.VISIBLE, badge.getVisibility());
+        assertEquals("Work", badge.getText().toString());
+
+        // Verify clicking the list item row launches NoteEditor
         android.app.Instrumentation.ActivityMonitor monitor =
                 getInstrumentation().addMonitor(NoteEditor.class.getName(), null, false);
 
-        final View editButton = btnEdit;
+        final View itemToClick = firstItem;
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
-                editButton.performClick();
+                listView.performItemClick(itemToClick, 0, listView.getItemIdAtPosition(0));
             }
         });
 
         android.app.Activity launched = getInstrumentation().waitForMonitorWithTimeout(monitor, 5000);
-        assertNotNull("Clicking edit button must launch NoteEditor", launched);
+        assertNotNull("Clicking list item must launch NoteEditor", launched);
         launched.finish();
+    }
+
+    /**
+     * Verifies category dynamic filtering and uncategorized filtering.
+     */
+    public void testCategoryDynamicFiltering() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        ContentValues v1 = new ContentValues();
+        v1.put(NotePad.Notes.COLUMN_NAME_TITLE, "NoteWork");
+        v1.put(NotePad.Notes.COLUMN_NAME_NOTE, "Work body");
+        v1.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "Work");
+        resolver.insert(NotePad.Notes.CONTENT_URI, v1);
+
+        ContentValues v2 = new ContentValues();
+        v2.put(NotePad.Notes.COLUMN_NAME_TITLE, "NoteLife");
+        v2.put(NotePad.Notes.COLUMN_NAME_NOTE, "Life body");
+        v2.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "Life");
+        resolver.insert(NotePad.Notes.CONTENT_URI, v2);
+
+        ContentValues v3 = new ContentValues();
+        v3.put(NotePad.Notes.COLUMN_NAME_TITLE, "NoteNone");
+        v3.put(NotePad.Notes.COLUMN_NAME_NOTE, "Uncategorized body");
+        v3.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "");
+        resolver.insert(NotePad.Notes.CONTENT_URI, v3);
+
+        // Baseline: all 3 notes displayed
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.performQuery(null);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(3, activity.getListAdapter().getCount());
+
+        // Filter by Work
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setCategoryFilter("Work");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getListAdapter().getCount());
+        assertEquals("Work", activity.getCurrentCategory());
+
+        // Filter by Uncategorized
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setCategoryFilter("");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getListAdapter().getCount());
+
+        // Reset to all
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setCategoryFilter(null);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(3, activity.getListAdapter().getCount());
+    }
+
+    /**
+     * Verifies that empty state text is context-aware for empty list vs filtered list.
+     */
+    public void testEmptyStateContextAwareText() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.performQuery(null);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        TextView emptyTitle = (TextView) activity.findViewById(R.id.empty_title);
+        assertNotNull(emptyTitle);
+        assertEquals(activity.getString(R.string.empty_notes_title), emptyTitle.getText().toString());
+
+        // Now search with non-existent keyword
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.performQuery("SomeKeywordNotFound");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertEquals(activity.getString(R.string.empty_search_title), emptyTitle.getText().toString());
+    }
+
+    /**
+     * Verifies search keyword highlighting logic and edge cases.
+     */
+    public void testSearchKeywordHighlighting() {
+        NotesList activity = getActivity();
+
+        // Null and empty checks
+        assertEquals("", activity.highlightText(null, "foo").toString());
+        assertEquals("Hello World", activity.highlightText("Hello World", null).toString());
+        assertEquals("Hello World", activity.highlightText("Hello World", "").toString());
+        assertEquals("Hello World", activity.highlightText("Hello World", "   ").toString());
+
+        // Keyword not present
+        CharSequence noMatch = activity.highlightText("Hello World", "xyz");
+        assertEquals("Hello World", noMatch.toString());
+        assertFalse(noMatch instanceof android.text.SpannableString);
+
+        // Case-insensitive match
+        CharSequence matched = activity.highlightText("Android Platform SDK", "android");
+        assertEquals("Android Platform SDK", matched.toString());
+        assertTrue(matched instanceof android.text.SpannableString);
+        android.text.SpannableString sp = (android.text.SpannableString) matched;
+        android.text.style.ForegroundColorSpan[] colorSpans =
+                sp.getSpans(0, 7, android.text.style.ForegroundColorSpan.class);
+        assertTrue(colorSpans != null && colorSpans.length > 0);
+
+        // Special characters in query (must not crash)
+        CharSequence specialChar = activity.highlightText("C++ Programming [v2]", "C++");
+        assertEquals("C++ Programming [v2]", specialChar.toString());
+        assertTrue(specialChar instanceof android.text.SpannableString);
     }
 }

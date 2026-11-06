@@ -6,8 +6,16 @@
           android:title="@string/menu_search"
           android:actionViewClass="android.widget.SearchView"
           android:showAsAction="always|collapseActionView" />
+
+    <!-- Category dynamic filter -->
+    <item android:id="@+id/menu_category_filter"
+          android:icon="@drawable/ic_action_category"
+          android:title="@string/menu_category"
+          android:showAsAction="always" />
+
     <!-- Sort sub-menu -->
     <item android:id="@+id/menu_sort"
+          android:icon="@drawable/ic_action_sort"
           android:title="@string/menu_sort"
           android:showAsAction="ifRoom">
         <menu>
@@ -19,15 +27,16 @@
                   android:title="@string/menu_sort_title" />
         </menu>
     </item>
-    <!--  Standard application action (creating a new note). -->
+
+    <!-- Standard application action (creating a new note, moved to overflow since FAB is primary) -->
     <item android:id="@+id/menu_add"
-          android:icon="@drawable/ic_menu_compose"
           android:title="@string/menu_add"
           android:alphabeticShortcut='a'
-          android:showAsAction="ifRoom" />
-    <!--  Paste clipboard data into a new note -->
+          android:showAsAction="never" />
+
+    <!-- Paste clipboard data into a new note -->
     <item android:id="@+id/menu_paste"
-          android:icon="@drawable/ic_menu_compose"
           android:title="@string/menu_paste"
-          android:alphabeticShortcut='p' />
+          android:alphabeticShortcut='p'
+          android:showAsAction="never" />
 </menu>

@@ -16,68 +16,82 @@
 
 <resources>
     <string name="app_name">NotePad</string>
-    <string name="live_folder_name">Notes</string>
+    <string name="live_folder_name">便签</string>
 
-    <string name="title_edit_title">Note title:</string>
-    <string name="title_create">New note</string>
-    <string name="title_edit">Edit: %1$s</string>
-    <string name="title_notes_list">Notes</string>
+    <string name="title_edit_title">编辑标题:</string>
+    <string name="title_create">新建笔记</string>
+    <string name="title_edit">编辑: %1$s</string>
+    <string name="title_notes_list">笔记</string>
 
-    <string name="menu_add">New note</string>
-    <string name="menu_save">Save</string>
-    <string name="menu_delete">Delete</string>
-    <string name="menu_open">Open</string>
-    <string name="menu_revert">Revert changes</string>
-    <string name="menu_copy">Copy</string>
-    <string name="menu_paste">Paste</string>
-    <string name="menu_search">Search</string>
-    <string name="search_hint">Search notes...</string>
-    <string name="empty_note_content">No content</string>
+    <string name="menu_add">新建笔记</string>
+    <string name="menu_save">保存</string>
+    <string name="menu_delete">删除</string>
+    <string name="menu_open">打开</string>
+    <string name="menu_revert">撤销更改</string>
+    <string name="menu_copy">复制</string>
+    <string name="menu_paste">粘贴</string>
+    <string name="menu_search">搜索</string>
+    <string name="search_hint">搜索标题或正文...</string>
+    <string name="empty_note_content">暂无正文内容</string>
 
-    <string name="button_ok">OK</string>
-    <string name="text_title">Title:</string>
+    <string name="button_ok">确定</string>
+    <string name="text_title">标题:</string>
 
-    <string name="resolve_edit">Edit note</string>
-    <string name="resolve_title">Edit title</string>
+    <string name="resolve_edit">编辑笔记</string>
+    <string name="resolve_title">编辑标题</string>
 
-    <string name="error_title">Error</string>
-    <string name="error_message">Error loading note</string>
-    <string name="nothing_to_save">There is nothing to save</string>
+    <string name="error_title">错误</string>
+    <string name="error_message">加载笔记出错</string>
+    <string name="nothing_to_save">内容为空，已忽略保存</string>
 
     <!-- Date and time formats -->
     <string name="month_header_format">MMMM yyyy</string>
     <string name="date_time_format">yyyy.MM.dd HH:mm</string>
 
     <!-- Empty state strings -->
-    <string name="empty_notes_title">No notes yet</string>
-    <string name="empty_notes_subtitle">Tap + to create your first note</string>
+    <string name="empty_notes_title">还没有笔记</string>
+    <string name="empty_notes_subtitle">点击右下角 + 创建第一条笔记</string>
+    <string name="empty_search_title">未找到匹配的笔记</string>
+    <string name="empty_search_subtitle">请尝试其他搜索词或切换分类筛选</string>
 
     <!-- Card and FAB action strings -->
-    <string name="action_edit">Edit</string>
-    <string name="action_delete">Delete</string>
-    <string name="action_fab_add">New note</string>
+    <string name="action_edit">编辑</string>
+    <string name="action_delete">删除</string>
+    <string name="action_fab_add">新建笔记</string>
 
     <!-- Delete confirmation dialog strings -->
-    <string name="dialog_delete_title">Delete note</string>
-    <string name="dialog_delete_message">Are you sure you want to delete this note?</string>
-    <string name="dialog_delete_confirm">Delete</string>
-    <string name="dialog_delete_cancel">Cancel</string>
-    <string name="note_deleted">Note deleted</string>
+    <string name="dialog_delete_title">删除笔记</string>
+    <string name="dialog_delete_message">确定要删除这条笔记吗？</string>
+    <string name="dialog_delete_confirm">删除</string>
+    <string name="dialog_delete_cancel">取消</string>
+    <string name="note_deleted">笔记已删除</string>
 
     <!-- Sort menu strings -->
-    <string name="menu_sort">Sort by</string>
-    <string name="menu_sort_modified">Modified date</string>
-    <string name="menu_sort_created">Created date</string>
-    <string name="menu_sort_title">Title (A–Z)</string>
+    <string name="menu_sort">排序方式</string>
+    <string name="menu_sort_modified">修改时间</string>
+    <string name="menu_sort_created">创建时间</string>
+    <string name="menu_sort_title">标题 (A–Z)</string>
 
     <!-- Editor inline title and metadata strings -->
-    <string name="hint_note_title">Title</string>
-    <string name="note_meta_format">%1$s · %2$d chars</string>
+    <string name="hint_note_title">输入标题...</string>
+    <string name="note_meta_format">%1$s · %2$d 字</string>
+
+    <!-- Category strings -->
+    <string name="category_add_chip">+ 添加分类</string>
+    <string name="menu_category">分类</string>
+    <string name="dialog_category_title">设置笔记分类</string>
+    <string name="dialog_category_hint">自由输入分类名称（留空即无分类）</string>
+    <string name="dialog_category_clear">清除分类</string>
+    <string name="dialog_category_existing">点选已有分类快速应用：</string>
+    <string name="filter_category_title">按分类筛选</string>
+    <string name="filter_category_all">全部笔记</string>
+    <string name="filter_category_uncategorized">未分类</string>
+    <string name="no_custom_categories">暂无自定义分类，可在编辑笔记时自由添加</string>
 
     <!-- Eye-care paper background options -->
-    <string name="menu_bg_color">Paper Color</string>
-    <string name="color_white">Pure White</string>
-    <string name="color_warm">Warm Cream</string>
-    <string name="color_green">Eye-Care Green</string>
-    <string name="color_blue">Geek Blue</string>
+    <string name="menu_bg_color">纸张颜色</string>
+    <string name="color_white">纯净白</string>
+    <string name="color_warm">暖阳黄</string>
+    <string name="color_green">护眼绿</string>
+    <string name="color_blue">极客蓝</string>
 </resources>

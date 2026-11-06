@@ -43,11 +43,15 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -70,24 +74,27 @@ public class NoteEditor extends Activity {
     public static final int COLOR_PAPER_BLUE = 0xFFEBF3FF;
 
     /*
-     * Creates a projection that returns the note ID, title, content, and modification date.
+     * Creates a projection that returns the note ID, title, content, modification date, and category.
      */
     private static final String[] PROJECTION =
         new String[] {
             NotePad.Notes._ID,                          // 0
             NotePad.Notes.COLUMN_NAME_TITLE,            // 1
             NotePad.Notes.COLUMN_NAME_NOTE,             // 2
-            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE // 3
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 3
+            NotePad.Notes.COLUMN_NAME_CATEGORY          // 4
     };
 
     private static final int COLUMN_INDEX_ID = 0;
     private static final int COLUMN_INDEX_TITLE = 1;
     private static final int COLUMN_INDEX_NOTE = 2;
     private static final int COLUMN_INDEX_MODIFICATION_DATE = 3;
+    private static final int COLUMN_INDEX_CATEGORY = 4;
 
     // Labels for the saved state of the activity
     private static final String ORIGINAL_CONTENT = "origContent";
     private static final String ORIGINAL_TITLE = "origTitle";
+    private static final String ORIGINAL_CATEGORY = "origCategory";
 
     // Activity state constants
     private static final int STATE_EDIT = 0;
@@ -100,9 +107,12 @@ public class NoteEditor extends Activity {
     private View mRootView;
     private EditText mTitleText;
     private TextView mMetaText;
+    private TextView mCategoryChip;
     private EditText mText;
     private String mOriginalContent;
     private String mOriginalTitle;
+    private String mOriginalCategory = "";
+    private String mCurrentCategory = "";
     private boolean mExplicitSave = false;
     private long mLastModifiedTime = 0;
     private SimpleDateFormat mMetaDateFormat;
@@ -140,6 +150,11 @@ public class NoteEditor extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Enable left-side Up navigation button in ActionBar
+        if (getActionBar() != null) {
+            getActionBar().setDisplayHomeAsUpEnabled(true);
+        }
 
         final Intent intent = getIntent();
         final String action = intent.getAction();
@@ -182,9 +197,20 @@ public class NoteEditor extends Activity {
         mRootView = findViewById(R.id.editor_root);
         mTitleText = (EditText) findViewById(R.id.note_title);
         mMetaText = (TextView) findViewById(R.id.note_meta);
+        mCategoryChip = (TextView) findViewById(R.id.btn_category_chip);
         mText = (EditText) findViewById(R.id.note);
         mMetaDateFormat = new SimpleDateFormat(
                 getString(R.string.date_time_format), Locale.getDefault());
+
+        // Wire category chip click
+        if (mCategoryChip != null) {
+            mCategoryChip.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showCategoryDialog();
+                }
+            });
+        }
 
         // Restore paper background color preference
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -209,6 +235,7 @@ public class NoteEditor extends Activity {
         if (savedInstanceState != null) {
             mOriginalContent = savedInstanceState.getString(ORIGINAL_CONTENT);
             mOriginalTitle = savedInstanceState.getString(ORIGINAL_TITLE);
+            mOriginalCategory = savedInstanceState.getString(ORIGINAL_CATEGORY);
         }
     }
 
@@ -223,6 +250,19 @@ public class NoteEditor extends Activity {
         String dateStr = mMetaDateFormat.format(new Date(time));
         int charCount = (mText != null && mText.getText() != null) ? mText.getText().length() : 0;
         mMetaText.setText(String.format(getString(R.string.note_meta_format), dateStr, charCount));
+    }
+
+    /**
+     * Updates the category chip UI text according to current category.
+     */
+    private void updateCategoryChip() {
+        if (mCategoryChip != null) {
+            if (mCurrentCategory != null && mCurrentCategory.trim().length() > 0) {
+                mCategoryChip.setText(mCurrentCategory.trim());
+            } else {
+                mCategoryChip.setText(R.string.category_add_chip);
+            }
+        }
     }
 
     /**
@@ -249,6 +289,8 @@ public class NoteEditor extends Activity {
             mCursor.moveToFirst();
 
             String title = mCursor.getString(COLUMN_INDEX_TITLE);
+            String category = mCursor.getString(COLUMN_INDEX_CATEGORY);
+            mCurrentCategory = (category != null) ? category : "";
 
             if (!mCursor.isNull(COLUMN_INDEX_MODIFICATION_DATE)) {
                 mLastModifiedTime = mCursor.getLong(COLUMN_INDEX_MODIFICATION_DATE);
@@ -284,7 +326,11 @@ public class NoteEditor extends Activity {
             if (mOriginalTitle == null) {
                 mOriginalTitle = (title != null) ? title : "";
             }
+            if (mOriginalCategory == null) {
+                mOriginalCategory = mCurrentCategory;
+            }
 
+            updateCategoryChip();
             updateMetaBar();
         } else {
             setTitle(getText(R.string.error_title));
@@ -296,6 +342,7 @@ public class NoteEditor extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         outState.putString(ORIGINAL_CONTENT, mOriginalContent);
         outState.putString(ORIGINAL_TITLE, mOriginalTitle);
+        outState.putString(ORIGINAL_CATEGORY, mOriginalCategory);
     }
 
     @Override
@@ -342,12 +389,17 @@ public class NoteEditor extends Activity {
             String currentNote = mText.getText().toString();
             String savedTitle = mCursor.getString(COLUMN_INDEX_TITLE);
             String currentTitle = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
+            String savedCat = mCursor.getString(COLUMN_INDEX_CATEGORY);
+            if (savedCat == null) {
+                savedCat = "";
+            }
 
             MenuItem revertItem = menu.findItem(R.id.menu_revert);
             if (revertItem != null) {
                 boolean noteSame = (savedNote != null && savedNote.equals(currentNote));
                 boolean titleSame = (savedTitle != null && savedTitle.equals(currentTitle));
-                if (noteSame && titleSame) {
+                boolean catSame = savedCat.equals(mCurrentCategory != null ? mCurrentCategory : "");
+                if (noteSame && titleSame && catSame) {
                     revertItem.setVisible(false);
                 } else {
                     revertItem.setVisible(true);
@@ -360,13 +412,29 @@ public class NoteEditor extends Activity {
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
-        if (id == R.id.menu_save) {
+        if (id == android.R.id.home) {
+            String text = mText.getText().toString();
+            String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
+            int totalLength = text.length() + title.length();
+            if (totalLength == 0 && !mExplicitSave) {
+                setResult(RESULT_CANCELED);
+                deleteNote();
+                Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show();
+            } else {
+                updateNote(text, (title.length() > 0) ? title : null);
+            }
+            finish();
+            return true;
+        } else if (id == R.id.menu_save) {
             mExplicitSave = true;
             String text = mText.getText().toString();
             String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : null;
             updateNote(text, (title != null && title.length() > 0) ? title : null);
             mState = STATE_EDIT;
             finish();
+            return true;
+        } else if (id == R.id.menu_category) {
+            showCategoryDialog();
             return true;
         } else if (id == R.id.menu_delete) {
             confirmAndDeleteNote();
@@ -388,6 +456,128 @@ public class NoteEditor extends Activity {
             return true;
         }
         return super.onOptionsItemSelected(item);
+    }
+
+    /**
+     * Shows a dialog allowing the user to freely type a category or pick from previously created categories.
+     */
+    void showCategoryDialog() {
+        Cursor cursor = getContentResolver().query(
+                NotePad.Notes.CONTENT_URI,
+                new String[] { NotePad.Notes.COLUMN_NAME_CATEGORY },
+                null,
+                null,
+                NotePad.Notes.COLUMN_NAME_CATEGORY + " ASC"
+        );
+        final List<String> existingCats = new ArrayList<String>();
+        if (cursor != null) {
+            try {
+                while (cursor.moveToNext()) {
+                    String c = cursor.getString(0);
+                    if (c != null) {
+                        c = c.trim();
+                        if (c.length() > 0 && !existingCats.contains(c)) {
+                            existingCats.add(c);
+                        }
+                    }
+                }
+            } finally {
+                cursor.close();
+            }
+        }
+
+        LinearLayout dialogView = new LinearLayout(this);
+        dialogView.setOrientation(LinearLayout.VERTICAL);
+        int pHorizontal = (int) (20 * getResources().getDisplayMetrics().density);
+        int pVertical = (int) (12 * getResources().getDisplayMetrics().density);
+        dialogView.setPadding(pHorizontal, pVertical, pHorizontal, pVertical);
+
+        final EditText input = new EditText(this);
+        input.setHint(R.string.dialog_category_hint);
+        input.setSingleLine(true);
+        if (mCurrentCategory != null && mCurrentCategory.trim().length() > 0) {
+            input.setText(mCurrentCategory.trim());
+            input.setSelection(input.getText().length());
+        }
+        dialogView.addView(input);
+
+        if (!existingCats.isEmpty()) {
+            TextView label = new TextView(this);
+            label.setText(R.string.dialog_category_existing);
+            label.setTextSize(12);
+            label.setTextColor(0xFF64748B);
+            LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lpLabel.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+            lpLabel.bottomMargin = (int) (6 * getResources().getDisplayMetrics().density);
+            dialogView.addView(label, lpLabel);
+
+            LinearLayout chipsLayout = new LinearLayout(this);
+            chipsLayout.setOrientation(LinearLayout.HORIZONTAL);
+            HorizontalScrollView hsv = new HorizontalScrollView(this);
+            hsv.setHorizontalScrollBarEnabled(false);
+
+            for (final String catName : existingCats) {
+                TextView chip = new TextView(this);
+                chip.setText(catName);
+                chip.setBackgroundResource(R.drawable.bg_category_chip);
+                chip.setTextColor(0xFF2563EB);
+                chip.setTextSize(12);
+                chip.setPadding(
+                        (int) (10 * getResources().getDisplayMetrics().density),
+                        (int) (4 * getResources().getDisplayMetrics().density),
+                        (int) (10 * getResources().getDisplayMetrics().density),
+                        (int) (4 * getResources().getDisplayMetrics().density));
+                LinearLayout.LayoutParams lpChip = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                lpChip.rightMargin = (int) (8 * getResources().getDisplayMetrics().density);
+                chip.setClickable(true);
+                chip.setFocusable(true);
+                chip.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        input.setText(catName);
+                        input.setSelection(catName.length());
+                    }
+                });
+                chipsLayout.addView(chip, lpChip);
+            }
+            hsv.addView(chipsLayout);
+            dialogView.addView(hsv);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_category_title)
+                .setView(dialogView)
+                .setPositiveButton(R.string.button_ok, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        mCurrentCategory = input.getText().toString().trim();
+                        updateCategoryChip();
+                        saveCurrentCategory();
+                    }
+                })
+                .setNeutralButton(R.string.dialog_category_clear, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        mCurrentCategory = "";
+                        updateCategoryChip();
+                        saveCurrentCategory();
+                    }
+                })
+                .setNegativeButton(R.string.dialog_delete_cancel, null)
+                .show();
+    }
+
+    /**
+     * Persists the current category immediately so user choices are never lost.
+     */
+    private void saveCurrentCategory() {
+        if (mUri != null) {
+            String text = (mText != null) ? mText.getText().toString() : "";
+            String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : null;
+            updateNote(text, (title != null && title.length() > 0) ? title : null);
+        }
     }
 
     private void confirmAndDeleteNote() {
@@ -428,6 +618,8 @@ public class NoteEditor extends Activity {
                     if (orig.moveToFirst()) {
                         text = orig.getString(COLUMN_INDEX_NOTE);
                         title = orig.getString(COLUMN_INDEX_TITLE);
+                        mCurrentCategory = orig.getString(COLUMN_INDEX_CATEGORY);
+                        updateCategoryChip();
                     }
                     orig.close();
                 }
@@ -442,7 +634,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Replaces the current note contents with the text and title provided as arguments.
+     * Replaces the current note contents with the text, title, and category provided as arguments.
      * @param text The new note contents to use.
      * @param title The new note title to use. If null, generates from text.
      */
@@ -451,6 +643,7 @@ public class NoteEditor extends Activity {
         long now = System.currentTimeMillis();
         mLastModifiedTime = now;
         values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now);
+        values.put(NotePad.Notes.COLUMN_NAME_CATEGORY, (mCurrentCategory != null) ? mCurrentCategory : "");
 
         if (title != null && title.trim().length() > 0) {
             values.put(NotePad.Notes.COLUMN_NAME_TITLE, title.trim());
@@ -492,6 +685,8 @@ public class NoteEditor extends Activity {
                 if (mOriginalTitle != null) {
                     values.put(NotePad.Notes.COLUMN_NAME_TITLE, mOriginalTitle);
                 }
+                values.put(NotePad.Notes.COLUMN_NAME_CATEGORY,
+                        (mOriginalCategory != null) ? mOriginalCategory : "");
                 getContentResolver().update(mUri, values, null, null);
             } else if (mState == STATE_INSERT) {
                 deleteNote();
@@ -512,6 +707,8 @@ public class NoteEditor extends Activity {
             if (mTitleText != null) {
                 mTitleText.setText("");
             }
+            mCurrentCategory = "";
+            updateCategoryChip();
         }
     }
 }

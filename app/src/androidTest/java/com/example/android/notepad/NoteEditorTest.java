@@ -160,7 +160,7 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         getInstrumentation().waitForIdleSync();
 
         // Verify live metadata char count
-        assertTrue(metaText.getText().toString().contains("22 chars"));
+        assertTrue(metaText.getText().toString().contains("22"));
 
         // Trigger onPause to commit changes
         runTestOnUiThread(new Runnable() {
@@ -272,6 +272,48 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                     cursor.getString(cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
             assertEquals("OriginalBody",
                     cursor.getString(cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_NOTE)));
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * Verifies that category chip is present and home / up button saves non-empty note.
+     */
+    public void testCategoryChipPresenceAndHomeUpNavigation() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        TextView categoryChip = (TextView) activity.findViewById(R.id.btn_category_chip);
+        assertNotNull("Category chip should exist in editor layout", categoryChip);
+        assertEquals(activity.getString(R.string.category_add_chip), categoryChip.getText().toString());
+
+        final EditText titleEdit = (EditText) activity.findViewById(R.id.note_title);
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                titleEdit.setText("HomeUpNote");
+                bodyEdit.setText("HomeUp body");
+                // Trigger home Up button
+                activity.onOptionsItemSelected(createMenuItemWithId(android.R.id.home));
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertTrue("Activity should finish on home up", activity.isFinishing());
+
+        ContentResolver resolver = activity.getContentResolver();
+        Cursor cursor = resolver.query(NotePad.Notes.CONTENT_URI, null, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertEquals(1, cursor.getCount());
+            assertTrue(cursor.moveToFirst());
+            assertEquals("HomeUpNote", cursor.getString(cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
         } finally {
             cursor.close();
         }

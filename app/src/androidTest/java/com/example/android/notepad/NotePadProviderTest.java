@@ -671,6 +671,10 @@ public class NotePadProviderTest extends ProviderTestCase2<NotePadProvider> {
         assertEquals(note.createDate, cursor.getLong(crdateIndex));
         assertEquals(note.modDate, cursor.getLong(moddateIndex));
 
+        int catIndex = cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_CATEGORY);
+        assertTrue("Category column should be present", catIndex >= 0);
+        assertEquals("Default category should be empty string", "", cursor.getString(catIndex));
+
         // Insert subtest 2.
         // Tests that we can't insert a record whose id value already exists.
 
@@ -793,6 +797,92 @@ public class NotePadProviderTest extends ProviderTestCase2<NotePadProvider> {
         // "title = Note1", and the test data should only contain one row that matches that.
         assertEquals(1, rowsUpdated);
 
+    }
+
+    /**
+     * Tests inserting, updating, and querying notes with custom user-defined categories.
+     */
+    public void testCategoryPersistenceAndQuery() {
+        ContentValues values = new ContentValues();
+        values.put(NotePad.Notes.COLUMN_NAME_TITLE, "CategoryNote");
+        values.put(NotePad.Notes.COLUMN_NAME_NOTE, "Category test body");
+        values.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "Work");
+
+        Uri rowUri = mMockResolver.insert(NotePad.Notes.CONTENT_URI, values);
+        assertNotNull(rowUri);
+
+        Cursor cursor = mMockResolver.query(
+                rowUri,
+                new String[] { NotePad.Notes.COLUMN_NAME_TITLE, NotePad.Notes.COLUMN_NAME_CATEGORY },
+                null, null, null
+        );
+        assertNotNull(cursor);
+        try {
+            assertTrue(cursor.moveToFirst());
+            assertEquals("Work", cursor.getString(1));
+        } finally {
+            cursor.close();
+        }
+
+        // Update category
+        ContentValues updateValues = new ContentValues();
+        updateValues.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "Personal");
+        int count = mMockResolver.update(rowUri, updateValues, null, null);
+        assertEquals(1, count);
+
+        Cursor updatedCursor = mMockResolver.query(
+                rowUri,
+                new String[] { NotePad.Notes.COLUMN_NAME_CATEGORY },
+                null, null, null
+        );
+        assertNotNull(updatedCursor);
+        try {
+            assertTrue(updatedCursor.moveToFirst());
+            assertEquals("Personal", updatedCursor.getString(0));
+        } finally {
+            updatedCursor.close();
+        }
+    }
+
+    /**
+     * Tests upgrading SQLite schema from v2 to v3 preserves existing data and adds category column.
+     */
+    public void testDatabaseUpgradePreservesData() {
+        // Drop notes table to simulate v2 database
+        mDb.execSQL("DROP TABLE IF EXISTS " + NotePad.Notes.TABLE_NAME);
+        mDb.execSQL("CREATE TABLE " + NotePad.Notes.TABLE_NAME + " ("
+                + NotePad.Notes._ID + " INTEGER PRIMARY KEY,"
+                + NotePad.Notes.COLUMN_NAME_TITLE + " TEXT,"
+                + NotePad.Notes.COLUMN_NAME_NOTE + " TEXT,"
+                + NotePad.Notes.COLUMN_NAME_CREATE_DATE + " INTEGER,"
+                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER"
+                + ");");
+
+        // Insert a note in v2 schema
+        mDb.execSQL("INSERT INTO " + NotePad.Notes.TABLE_NAME + " ("
+                + NotePad.Notes.COLUMN_NAME_TITLE + ", "
+                + NotePad.Notes.COLUMN_NAME_NOTE + ", "
+                + NotePad.Notes.COLUMN_NAME_CREATE_DATE + ", "
+                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + ") VALUES ("
+                + "'LegacyTitle', 'LegacyNoteContent', 1000, 2000);");
+
+        // Execute onUpgrade from 2 to 3
+        getProvider().getOpenHelperForTest().onUpgrade(mDb, 2, 3);
+
+        // Verify existing note was preserved and has default empty category
+        Cursor cursor = mDb.rawQuery("SELECT "
+                + NotePad.Notes.COLUMN_NAME_TITLE + ", "
+                + NotePad.Notes.COLUMN_NAME_CATEGORY
+                + " FROM " + NotePad.Notes.TABLE_NAME, null);
+        assertNotNull(cursor);
+        try {
+            assertEquals(1, cursor.getCount());
+            assertTrue(cursor.moveToFirst());
+            assertEquals("LegacyTitle", cursor.getString(0));
+            assertEquals("", cursor.getString(1));
+        } finally {
+            cursor.close();
+        }
     }
 
     // A utility for converting note data to a ContentValues map.
