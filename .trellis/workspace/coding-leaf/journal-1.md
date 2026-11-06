@@ -75,3 +75,25 @@ Upgraded NotePad to Material Light theme with modern status bar, added bottom-ri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 4: UI Polish, Custom Category Filter, and Search Highlighting
+<!-- trellis-session: v=2 fp=e2b0ee632ce4d2e8 -->
+
+**Date**: 2026-11-06
+**Task**: UI Polish, Custom Category Filter, and Search Highlighting
+**Branch**: `main`
+
+### Summary
+
+Implemented Schema v3 custom category column and non-destructive migration, dynamic category creation/filtering without hardcoded presets, search keyword highlighting, context-aware empty states, and modern white vector action icons.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `95ea8e9` | feat(ui,category): add custom category filter, search highlighting, and polished action icons |
+
+### Status
+
+[OK] **Completed**
