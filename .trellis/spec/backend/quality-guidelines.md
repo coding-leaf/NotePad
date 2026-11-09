@@ -65,10 +65,10 @@ Preserve the custom MIME types and Intent actions declared in `AndroidManifest.x
 ---
 
 ### 2.4 Child Button Focusability Inside ListView Items
-When placing interactive `ImageButton` or `Button` controls inside a `ListView` item layout (such as `@+id/btn_item_edit` and `@+id/btn_item_delete` in `noteslist_item.xml`), calling `setOnClickListener(...)` on Android API 26+ runtimes implicitly resets the view's focusability, which blocks `ListView.onListItemClick()`. Always explicitly call:
+When placing interactive `ImageButton` or `Button` controls inside a `ListView` item layout (such as `@+id/btn_item_pin` in `noteslist_item.xml`), calling `setOnClickListener(...)` on Android API 26+ runtimes implicitly resets the view's focusability, which blocks `ListView.onListItemClick()`. Always explicitly call:
 ```java
-editButton.setFocusable(false);
-editButton.setFocusableInTouchMode(false);
+pinButton.setFocusable(false);
+pinButton.setFocusableInTouchMode(false);
 ```
 after attaching click listeners inside `bindView()`.
 

@@ -19,8 +19,9 @@ NotePad/
 │   └── src/
 │       ├── androidTest/                         # Instrumentation test sources
 │       │   └── java/com/example/android/notepad/
-│       │       ├── NotePadActivityTest.java     # Activity launch test (ActivityInstrumentationTestCase2)
-│       │       └── NotePadProviderTest.java     # Provider CRUD & pipe test (ProviderTestCase2)
+│       │       ├── NoteEditorTest.java          # Editor lifecycle, todo, color, and pin test
+│       │       ├── NotePadActivityTest.java     # Activity launch, filter bar, sort, backup test
+│       │       └── NotePadProviderTest.java     # Provider CRUD, schema v4 upgrade & pipe test
 │       └── main/
 │           ├── AndroidManifest.xml              # Application manifest, provider authority, intent filters
 │           ├── java/com/example/android/notepad/
@@ -35,9 +36,9 @@ NotePad/
 │               ├── drawable-hdpi/               # High-density bitmap drawables
 │               ├── drawable-ldpi/               # Low-density bitmap drawables
 │               ├── layout/                      # UI layout XML files
-│               │   ├── note_editor.xml          # Unified editor layout (inline title, meta bar, NoteEditor$LinedEditText)
-                │   ├── notes_list.xml           # Main list container (ListView, empty view, bottom-right FAB)
-│               │   ├── noteslist_item.xml       # ListView card item layout (month header, icon, text1, summary, timestamp, category badge, right-side delete button)
+│               │   ├── note_editor.xml          # Unified editor layout (inline title, meta bar, todo toggle, NoteEditor$LinedEditText)
+│               │   ├── notes_list.xml           # Main list container (horizontal category filter bar, ListView, empty view, bottom-right FAB)
+│               │   ├── noteslist_item.xml       # ListView card item layout (section header, icon, text1, summary, timestamp, category/todo badges, right-side pin button)
 │               │   └── title_editor.xml         # Title editor dialog layout (EditText + OK Button)
 │               ├── menu/                        # Options and context menu definitions
 │               │   ├── editor_options_menu.xml  # Save, revert, delete options for NoteEditor
@@ -62,7 +63,7 @@ NotePad/
 
 ### 1. Contract Layer (`NotePad.java`)
 - **Authority and Contract Constants**: Defines `AUTHORITY = "com.google.provider.NotePad"`.
-- **Inner Contract Class (`NotePad.Notes`)**: Implements `android.provider.BaseColumns` (`_ID`, `_COUNT`). Defines table name (`notes`), collection URI (`CONTENT_URI`), item URI base (`CONTENT_ID_URI_BASE`), URI pattern (`CONTENT_ID_URI_PATTERN`), Live Folder URI (`LIVE_FOLDER_URI`), custom MIME types (`CONTENT_TYPE`, `CONTENT_ITEM_TYPE`), default sort order (`DEFAULT_SORT_ORDER = "modified DESC"`), and column names (`title`, `note`, `created`, `modified`).
+- **Inner Contract Class (`NotePad.Notes`)**: Implements `android.provider.BaseColumns` (`_ID`, `_COUNT`). Defines table name (`notes`), collection URI (`CONTENT_URI`), item URI base (`CONTENT_ID_URI_BASE`), URI pattern (`CONTENT_ID_URI_PATTERN`), Live Folder URI (`LIVE_FOLDER_URI`), custom MIME types (`CONTENT_TYPE`, `CONTENT_ITEM_TYPE`), default sort order (`DEFAULT_SORT_ORDER = "is_pinned DESC, modified DESC"`), column names (`title`, `note`, `created`, `modified`, `category`, `color`, `is_pinned`), and paper color constants.
 - **No instantiations**: Non-instantiable `final` class with `private NotePad() {}` and `private Notes() {}`.
 
 ### 2. Data Persistence Layer (`NotePadProvider.java`)

@@ -37,13 +37,15 @@ public final class NotePad {
         public static final String CONTENT_TYPE = "vnd.android.cursor.dir/vnd.google.note";
         public static final String CONTENT_ITEM_TYPE = "vnd.android.cursor.item/vnd.google.note";
 
-        public static final String DEFAULT_SORT_ORDER = "modified DESC";
+        public static final String DEFAULT_SORT_ORDER = "is_pinned DESC, modified DESC";
 
         public static final String COLUMN_NAME_TITLE = "title";
         public static final String COLUMN_NAME_NOTE = "note";
         public static final String COLUMN_NAME_CREATE_DATE = "created";
         public static final String COLUMN_NAME_MODIFICATION_DATE = "modified";
         public static final String COLUMN_NAME_CATEGORY = "category";
+        public static final String COLUMN_NAME_COLOR = "color";
+        public static final String COLUMN_NAME_IS_PINNED = "is_pinned";
     }
 }
 ```
@@ -74,22 +76,37 @@ static class DatabaseHelper extends SQLiteOpenHelper {
                 + NotePad.Notes.COLUMN_NAME_TITLE + " TEXT,"
                 + NotePad.Notes.COLUMN_NAME_NOTE + " TEXT,"
                 + NotePad.Notes.COLUMN_NAME_CREATE_DATE + " INTEGER,"
-                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER"
+                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER,"
+                + NotePad.Notes.COLUMN_NAME_CATEGORY + " TEXT DEFAULT '',"
+                + NotePad.Notes.COLUMN_NAME_COLOR + " INTEGER DEFAULT " + NotePad.Notes.COLOR_DEFAULT_WHITE + ","
+                + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0"
                 + ");");
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         Log.w(TAG, "Upgrading database from version " + oldVersion + " to "
-                + newVersion + ", which will destroy all old data");
-        db.execSQL("DROP TABLE IF EXISTS " + NotePad.Notes.TABLE_NAME);
-        onCreate(db);
+                + newVersion);
+        if (oldVersion < 3) {
+            db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                    + NotePad.Notes.COLUMN_NAME_CATEGORY + " TEXT DEFAULT '';");
+        }
+        if (oldVersion < 4) {
+            db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                    + NotePad.Notes.COLUMN_NAME_COLOR + " INTEGER DEFAULT " + NotePad.Notes.COLOR_DEFAULT_WHITE + ";");
+            db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                    + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0;");
+        }
+        if (oldVersion >= 4) {
+            db.execSQL("DROP TABLE IF EXISTS " + NotePad.Notes.TABLE_NAME);
+            onCreate(db);
+        }
     }
 }
 ```
 
 - **Database Name**: `DATABASE_NAME = "note_pad.db"`.
-- **Database Version**: `DATABASE_VERSION = 3` (migrates v2 -> v3 via `ALTER TABLE notes ADD COLUMN category TEXT DEFAULT ''` without data loss).
+- **Database Version**: `DATABASE_VERSION = 4` (migrates v2 -> v3 -> v4 via `ALTER TABLE notes ADD COLUMN ...` for `category`, `color`, and `is_pinned` without data loss).
 - **Visibility**: Package-private constructor and class visibility so `NotePadProviderTest` can call `getOpenHelperForTest()` in test suites.
 
 ### URI Matching & Projection Maps
@@ -111,6 +128,9 @@ static {
     sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_NOTE, NotePad.Notes.COLUMN_NAME_NOTE);
     sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, NotePad.Notes.COLUMN_NAME_CREATE_DATE);
     sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE);
+    sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_CATEGORY, NotePad.Notes.COLUMN_NAME_CATEGORY);
+    sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLUMN_NAME_COLOR);
+    sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, NotePad.Notes.COLUMN_NAME_IS_PINNED);
 }
 ```
 
@@ -186,12 +206,17 @@ private static final String[] PROJECTION = new String[] {
     NotePad.Notes.COLUMN_NAME_TITLE,            // 1
     NotePad.Notes.COLUMN_NAME_NOTE,             // 2
     NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 3
-    NotePad.Notes.COLUMN_NAME_CATEGORY          // 4
+    NotePad.Notes.COLUMN_NAME_CATEGORY,         // 4
+    NotePad.Notes.COLUMN_NAME_COLOR,            // 5
+    NotePad.Notes.COLUMN_NAME_IS_PINNED         // 6
 };
+private static final int COLUMN_INDEX_ID = 0;
 private static final int COLUMN_INDEX_TITLE = 1;
 private static final int COLUMN_INDEX_NOTE = 2;
 private static final int COLUMN_INDEX_MODIFICATION_DATE = 3;
 private static final int COLUMN_INDEX_CATEGORY = 4;
+private static final int COLUMN_INDEX_COLOR = 5;
+private static final int COLUMN_INDEX_IS_PINNED = 6;
 
 // In TitleEditor.java:
 private static final String[] PROJECTION = new String[] {
