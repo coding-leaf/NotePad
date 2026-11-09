@@ -121,7 +121,7 @@ public final class NotePad {
         /**
          * The default sort order for this table
          */
-        public static final String DEFAULT_SORT_ORDER = "modified DESC";
+        public static final String DEFAULT_SORT_ORDER = "is_pinned DESC, modified DESC";
 
         /*
          * Column definitions
@@ -156,5 +156,26 @@ public final class NotePad {
          * <P>Type: TEXT</P>
          */
         public static final String COLUMN_NAME_CATEGORY = "category";
+
+        /**
+         * Column name for the background paper color of the note (ARGB integer)
+         * <P>Type: INTEGER</P>
+         */
+        public static final String COLUMN_NAME_COLOR = "color";
+
+        /**
+         * Column name for whether the note is pinned to the top (1 = pinned, 0 = unpinned)
+         * <P>Type: INTEGER</P>
+         */
+        public static final String COLUMN_NAME_IS_PINNED = "is_pinned";
+
+        /*
+         * Standard Note Paper & Card Color Palette Constants
+         */
+        public static final int COLOR_DEFAULT_WHITE = 0xFFFFFFFF;
+        public static final int COLOR_WARM_YELLOW = 0xFFFDF8E7;
+        public static final int COLOR_EYE_GREEN = 0xFFE8F5E9;
+        public static final int COLOR_GEEK_BLUE = 0xFFEBF3FF;
+        public static final int COLOR_CORAL_PINK = 0xFFFFF1F2;
     }
 }

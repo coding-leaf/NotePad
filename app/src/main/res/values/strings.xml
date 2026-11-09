@@ -44,7 +44,7 @@
     <string name="error_message">加载笔记出错</string>
     <string name="nothing_to_save">内容为空，已忽略保存</string>
 
-    <!-- Date and time formats -->
+    <!-- Date and time formats (preserved) -->
     <string name="month_header_format">MMMM yyyy</string>
     <string name="date_time_format">yyyy.MM.dd HH:mm</string>
 
@@ -52,12 +52,20 @@
     <string name="empty_notes_title">还没有笔记</string>
     <string name="empty_notes_subtitle">点击右下角 + 创建第一条笔记</string>
     <string name="empty_search_title">未找到匹配的笔记</string>
-    <string name="empty_search_subtitle">请尝试其他搜索词或切换分类筛选</string>
+    <string name="empty_search_subtitle">请尝试其他搜索词或切换上方分类胶囊</string>
 
     <!-- Card and FAB action strings -->
     <string name="action_edit">编辑</string>
     <string name="action_delete">删除</string>
+    <string name="action_pin">置顶/取消置顶</string>
     <string name="action_fab_add">新建笔记</string>
+
+    <!-- Pin section and messages -->
+    <string name="pinned_section_header">📌 置顶笔记</string>
+    <string name="menu_pin">置顶笔记</string>
+    <string name="menu_unpin">取消置顶</string>
+    <string name="note_pinned">已置顶笔记</string>
+    <string name="note_unpinned">已取消置顶</string>
 
     <!-- Delete confirmation dialog strings -->
     <string name="dialog_delete_title">删除笔记</string>
@@ -68,13 +76,16 @@
 
     <!-- Sort menu strings -->
     <string name="menu_sort">排序方式</string>
-    <string name="menu_sort_modified">修改时间</string>
-    <string name="menu_sort_created">创建时间</string>
-    <string name="menu_sort_title">标题 (A–Z)</string>
+    <string name="menu_sort_modified">按修改时间</string>
+    <string name="menu_sort_created">按创建时间</string>
+    <string name="menu_sort_title">按标题 (A–Z)</string>
+    <string name="menu_sort_color">按色卡颜色</string>
 
-    <!-- Editor inline title and metadata strings -->
+    <!-- Editor inline title, metadata, and todo strings -->
     <string name="hint_note_title">输入标题...</string>
     <string name="note_meta_format">%1$s · %2$d 字</string>
+    <string name="todo_chip_label">☑ 待办</string>
+    <string name="todo_badge_format">☑ %1$d/%2$d</string>
 
     <!-- Category strings -->
     <string name="category_add_chip">+ 添加分类</string>
@@ -88,10 +99,25 @@
     <string name="filter_category_uncategorized">未分类</string>
     <string name="no_custom_categories">暂无自定义分类，可在编辑笔记时自由添加</string>
 
-    <!-- Eye-care paper background options -->
-    <string name="menu_bg_color">纸张颜色</string>
+    <!-- Eye-care paper & card background options -->
+    <string name="menu_bg_color">便签色卡</string>
     <string name="color_white">纯净白</string>
     <string name="color_warm">暖阳黄</string>
     <string name="color_green">护眼绿</string>
     <string name="color_blue">极客蓝</string>
+    <string name="color_pink">珊瑚粉</string>
+
+    <!-- Share & Backup / Restore strings -->
+    <string name="menu_share">分享/导出笔记</string>
+    <string name="menu_backup_restore">备份与恢复</string>
+    <string name="dialog_backup_title">本地数据备份与恢复</string>
+    <string name="backup_action_export">备份全部笔记到本地 (JSON)</string>
+    <string name="backup_action_import">从本地备份恢复笔记</string>
+    <string name="backup_action_copy_json">导出全部笔记到剪贴板</string>
+    <string name="backup_success_format">已成功备份 %1$d 条笔记到本地存储</string>
+    <string name="restore_success_format">已从备份成功恢复/同步 %1$d 条笔记</string>
+    <string name="backup_copied_toast">已将 %1$d 条笔记的备份数据复制到剪贴板</string>
+    <string name="backup_empty_error">当前没有可备份的笔记</string>
+    <string name="restore_file_not_found">未找到本地备份文件，请先执行备份</string>
+    <string name="backup_error">备份或恢复过程中出错</string>
 </resources>

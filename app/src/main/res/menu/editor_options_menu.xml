@@ -5,6 +5,10 @@
           android:alphabeticShortcut='s'
           android:title="@string/menu_save"
           android:showAsAction="ifRoom|withText" />
+    <item android:id="@+id/menu_pin"
+          android:icon="@drawable/ic_action_pin"
+          android:title="@string/menu_pin"
+          android:showAsAction="ifRoom" />
     <item android:id="@+id/menu_category"
           android:icon="@drawable/ic_action_category"
           android:title="@string/menu_category"
@@ -22,8 +26,14 @@
                   android:title="@string/color_green" />
             <item android:id="@+id/menu_bg_blue"
                   android:title="@string/color_blue" />
+            <item android:id="@+id/menu_bg_pink"
+                  android:title="@string/color_pink" />
         </menu>
     </item>
+    <item android:id="@+id/menu_share"
+          android:icon="@drawable/ic_action_share"
+          android:title="@string/menu_share"
+          android:showAsAction="ifRoom" />
     <item android:id="@+id/menu_revert"
           android:title="@string/menu_revert" />
     <item android:id="@+id/menu_delete"

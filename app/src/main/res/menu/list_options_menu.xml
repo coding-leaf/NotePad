@@ -25,8 +25,15 @@
                   android:title="@string/menu_sort_created" />
             <item android:id="@+id/menu_sort_title"
                   android:title="@string/menu_sort_title" />
+            <item android:id="@+id/menu_sort_color"
+                  android:title="@string/menu_sort_color" />
         </menu>
     </item>
+
+    <!-- Local JSON backup and restore -->
+    <item android:id="@+id/menu_backup_restore"
+          android:title="@string/menu_backup_restore"
+          android:showAsAction="never" />
 
     <!-- Standard application action (creating a new note, moved to overflow since FAB is primary) -->
     <item android:id="@+id/menu_add"

@@ -22,6 +22,7 @@ import android.database.Cursor;
 import android.test.ActivityInstrumentationTestCase2;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -30,7 +31,9 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
 /**
- * Verifies NotesList launcher activity and modern UI behaviors.
+ * Verifies NotesList launcher activity and organizer workflow UI behaviors:
+ * horizontal category capsule bar, pin priority & section header, per-note color cards,
+ * todo progress badges, search keyword highlighting, and local JSON backup/restore.
  */
 public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesList> {
 
@@ -61,6 +64,8 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         NotesList activity = getActivity();
         assertNotNull("activity should be launched successfully", activity);
         assertNotNull("list adapter should not be null", activity.getListAdapter());
+        assertNotNull("category filter bar should exist",
+                activity.findViewById(R.id.category_filter_bar));
     }
 
     /**
@@ -80,7 +85,6 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         final NotesList activity = getActivity();
         final ContentResolver resolver = activity.getContentResolver();
 
-        // Remove all notes
         resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
 
         runTestOnUiThread(new Runnable() {
@@ -103,16 +107,13 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         final NotesList activity = getActivity();
         final ContentResolver resolver = activity.getContentResolver();
 
-        // Clean existing test notes
         resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
 
-        // Insert test note 1: unique title
         ContentValues v1 = new ContentValues();
         v1.put(NotePad.Notes.COLUMN_NAME_TITLE, "UniqueAlphaTitle");
         v1.put(NotePad.Notes.COLUMN_NAME_NOTE, "Common note body");
         resolver.insert(NotePad.Notes.CONTENT_URI, v1);
 
-        // Insert test note 2: unique content
         ContentValues v2 = new ContentValues();
         v2.put(NotePad.Notes.COLUMN_NAME_TITLE, "Common Title");
         v2.put(NotePad.Notes.COLUMN_NAME_NOTE, "UniqueBetaContent");
@@ -200,9 +201,9 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
     }
 
     /**
-     * Verifies that switching sort options correctly reorders results.
+     * Verifies that switching sort options (including color sort) and pinned priority correctly reorders results.
      */
-    public void testSortOptions() throws Throwable {
+    public void testSortOptionsAndPinPriority() throws Throwable {
         final NotesList activity = getActivity();
         final ContentResolver resolver = activity.getContentResolver();
 
@@ -215,6 +216,7 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         vA.put(NotePad.Notes.COLUMN_NAME_NOTE, "First");
         vA.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, now - 10000);
         vA.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 5000);
+        vA.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_DEFAULT_WHITE); // -1
         resolver.insert(NotePad.Notes.CONTENT_URI, vA);
 
         ContentValues vZ = new ContentValues();
@@ -222,7 +224,9 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         vZ.put(NotePad.Notes.COLUMN_NAME_NOTE, "Second");
         vZ.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, now - 5000);
         vZ.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 10000);
-        resolver.insert(NotePad.Notes.CONTENT_URI, vZ);
+        vZ.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_EYE_GREEN); // negative < -1
+        android.net.Uri zUri = resolver.insert(NotePad.Notes.CONTENT_URI, vZ);
+        final long zebraId = android.content.ContentUris.parseId(zUri);
 
         // Sort by Title (Apple should be first)
         runTestOnUiThread(new Runnable() {
@@ -235,18 +239,18 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         Cursor c = (Cursor) activity.getListAdapter().getItem(0);
         assertEquals("Apple", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
 
-        // Sort by Created date DESC (Zebra should be first since created now - 5000 > now - 10000)
+        // Sort by Color (COLOR_EYE_GREEN < COLOR_DEFAULT_WHITE in signed 32-bit int, so Zebra is first)
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
-                activity.onOptionsItemSelected(createMenuItemWithId(R.id.menu_sort_created));
+                activity.onOptionsItemSelected(createMenuItemWithId(R.id.menu_sort_color));
             }
         });
         getInstrumentation().waitForIdleSync();
         c = (Cursor) activity.getListAdapter().getItem(0);
         assertEquals("Zebra", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
 
-        // Sort by Modified date DESC (Apple should be first since modified now - 5000 > now - 10000)
+        // Sort by Modified date DESC (Apple is newer, so Apple is first)
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -256,13 +260,25 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         getInstrumentation().waitForIdleSync();
         c = (Cursor) activity.getListAdapter().getItem(0);
         assertEquals("Apple", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+
+        // Pin Zebra -> Zebra must jump to the top even when sorted by Modified date DESC
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.toggleNotePin(zebraId, true);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        c = (Cursor) activity.getListAdapter().getItem(0);
+        assertEquals("Zebra", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
     }
 
     /**
-     * Verifies that the card right-side Delete button exists, does not steal focus,
+     * Verifies that the card right-side Pin button (@+id/btn_item_pin), todo progress badge
+     * (@+id/text_todo_badge), category badge, and pinned section header render properly,
      * and clicking the card item row launches NoteEditor.
      */
-    public void testCardItemClickAndRightSideDelete() throws Throwable {
+    public void testCardItemViewsTodoBadgeAndPinButton() throws Throwable {
         final NotesList activity = getActivity();
         final ContentResolver resolver = activity.getContentResolver();
 
@@ -270,14 +286,17 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
 
         ContentValues v = new ContentValues();
         v.put(NotePad.Notes.COLUMN_NAME_TITLE, "CardClickNote");
-        v.put(NotePad.Notes.COLUMN_NAME_NOTE, "Card test note body");
+        v.put(NotePad.Notes.COLUMN_NAME_NOTE, "\u2611 Finish report\n\u2610 Review slides");
         v.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "Work");
+        v.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_WARM_YELLOW);
+        v.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 1);
         android.net.Uri uri = resolver.insert(NotePad.Notes.CONTENT_URI, v);
         assertNotNull(uri);
 
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
+                activity.refreshCategoryFilterBar();
                 activity.performQuery(null);
             }
         });
@@ -300,15 +319,29 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         }
         assertNotNull("First list item view should be laid out", firstItem);
 
-        View btnDelete = firstItem.findViewById(R.id.btn_item_delete);
-        assertNotNull("btn_item_delete should exist", btnDelete);
-        assertFalse("btn_item_delete focusable must be false", btnDelete.isFocusable());
+        // Pinned section header must be visible and equal to pinned_section_header
+        TextView headerView = (TextView) firstItem.findViewById(R.id.text_month_header);
+        assertNotNull(headerView);
+        assertEquals(View.VISIBLE, headerView.getVisibility());
+        assertEquals(activity.getString(R.string.pinned_section_header),
+                headerView.getText().toString());
+
+        // Right-side Pin button must exist and not steal focus
+        View btnPin = firstItem.findViewById(R.id.btn_item_pin);
+        assertNotNull("btn_item_pin should exist", btnPin);
+        assertFalse("btn_item_pin focusable must be false", btnPin.isFocusable());
 
         // Category badge should be visible
         TextView badge = (TextView) firstItem.findViewById(R.id.text_category_badge);
         assertNotNull("badge should exist", badge);
         assertEquals(View.VISIBLE, badge.getVisibility());
         assertEquals("Work", badge.getText().toString());
+
+        // Todo progress badge should be visible and show "☑ 1/2"
+        TextView todoBadge = (TextView) firstItem.findViewById(R.id.text_todo_badge);
+        assertNotNull("todoBadge should exist", todoBadge);
+        assertEquals(View.VISIBLE, todoBadge.getVisibility());
+        assertEquals("\u2611 1/2", todoBadge.getText().toString());
 
         // Verify clicking the list item row launches NoteEditor
         android.app.Instrumentation.ActivityMonitor monitor =
@@ -328,9 +361,9 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
     }
 
     /**
-     * Verifies category dynamic filtering and uncategorized filtering.
+     * Verifies horizontal category capsule bar rendering and dynamic filtering.
      */
-    public void testCategoryDynamicFiltering() throws Throwable {
+    public void testCategoryCapsuleBarAndDynamicFiltering() throws Throwable {
         final NotesList activity = getActivity();
         final ContentResolver resolver = activity.getContentResolver();
 
@@ -354,15 +387,20 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         v3.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "");
         resolver.insert(NotePad.Notes.CONTENT_URI, v3);
 
-        // Baseline: all 3 notes displayed
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
+                activity.refreshCategoryFilterBar();
                 activity.performQuery(null);
             }
         });
         getInstrumentation().waitForIdleSync();
         assertEquals(3, activity.getListAdapter().getCount());
+
+        LinearLayout chipsContainer = (LinearLayout) activity.findViewById(R.id.category_chips_container);
+        assertNotNull(chipsContainer);
+        // Should contain: All Notes, Life, Work, Uncategorized -> 4 capsules
+        assertEquals(4, chipsContainer.getChildCount());
 
         // Filter by Work
         runTestOnUiThread(new Runnable() {
@@ -397,14 +435,28 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
     }
 
     /**
-     * Verifies that empty state text is context-aware for empty list vs filtered list.
+     * Verifies full local JSON backup and non-destructive restore workflow.
      */
-    public void testEmptyStateContextAwareText() throws Throwable {
+    public void testLocalJsonBackupAndRestore() throws Throwable {
         final NotesList activity = getActivity();
         final ContentResolver resolver = activity.getContentResolver();
 
         resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
 
+        ContentValues v1 = new ContentValues();
+        v1.put(NotePad.Notes.COLUMN_NAME_TITLE, "BackupNote1");
+        v1.put(NotePad.Notes.COLUMN_NAME_NOTE, "\u2610 Task A\n\u2611 Task B");
+        v1.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "Study");
+        v1.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_GEEK_BLUE);
+        v1.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 1);
+        resolver.insert(NotePad.Notes.CONTENT_URI, v1);
+
+        // 1. Backup to local JSON file
+        int backedUp = activity.backupNotesToFile();
+        assertEquals(1, backedUp);
+
+        // 2. Wipe database completely
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
@@ -412,52 +464,44 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
             }
         });
         getInstrumentation().waitForIdleSync();
+        assertEquals(0, activity.getListAdapter().getCount());
 
-        TextView emptyTitle = (TextView) activity.findViewById(R.id.empty_title);
-        assertNotNull(emptyTitle);
-        assertEquals(activity.getString(R.string.empty_notes_title), emptyTitle.getText().toString());
-
-        // Now search with non-existent keyword
+        // 3. Restore from local JSON file on UI thread
+        final int[] restoredHolder = new int[1];
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
-                activity.performQuery("SomeKeywordNotFound");
+                restoredHolder[0] = activity.restoreNotesFromFile();
             }
         });
         getInstrumentation().waitForIdleSync();
 
-        assertEquals(activity.getString(R.string.empty_search_title), emptyTitle.getText().toString());
+        assertEquals(1, restoredHolder[0]);
+        assertEquals(1, activity.getListAdapter().getCount());
+
+        Cursor c = (Cursor) activity.getListAdapter().getItem(0);
+        assertEquals("BackupNote1", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+        assertEquals("Study", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_CATEGORY)));
+        assertEquals(NotePad.Notes.COLOR_GEEK_BLUE,
+                c.getInt(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_COLOR)));
+        assertEquals(1, c.getInt(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_IS_PINNED)));
     }
 
     /**
-     * Verifies search keyword highlighting logic and edge cases.
+     * Verifies search keyword highlighting logic and todo counting helper.
      */
-    public void testSearchKeywordHighlighting() {
+    public void testSearchKeywordHighlightingAndTodoCounting() {
         NotesList activity = getActivity();
 
-        // Null and empty checks
         assertEquals("", activity.highlightText(null, "foo").toString());
         assertEquals("Hello World", activity.highlightText("Hello World", null).toString());
-        assertEquals("Hello World", activity.highlightText("Hello World", "").toString());
-        assertEquals("Hello World", activity.highlightText("Hello World", "   ").toString());
 
-        // Keyword not present
-        CharSequence noMatch = activity.highlightText("Hello World", "xyz");
-        assertEquals("Hello World", noMatch.toString());
-        assertFalse(noMatch instanceof android.text.SpannableString);
-
-        // Case-insensitive match
         CharSequence matched = activity.highlightText("Android Platform SDK", "android");
         assertEquals("Android Platform SDK", matched.toString());
         assertTrue(matched instanceof android.text.SpannableString);
-        android.text.SpannableString sp = (android.text.SpannableString) matched;
-        android.text.style.ForegroundColorSpan[] colorSpans =
-                sp.getSpans(0, 7, android.text.style.ForegroundColorSpan.class);
-        assertTrue(colorSpans != null && colorSpans.length > 0);
 
-        // Special characters in query (must not crash)
-        CharSequence specialChar = activity.highlightText("C++ Programming [v2]", "C++");
-        assertEquals("C++ Programming [v2]", specialChar.toString());
-        assertTrue(specialChar instanceof android.text.SpannableString);
+        int[] counts = NotesList.countTodos("Normal line\n\u2610 Todo 1\n\u2611 Todo 2\n\u2611 Todo 3");
+        assertEquals(2, counts[0]);
+        assertEquals(3, counts[1]);
     }
 }

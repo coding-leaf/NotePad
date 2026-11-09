@@ -4,18 +4,49 @@
     android:layout_height="match_parent"
     android:background="@color/window_background">
 
-    <!-- Primary notes list -->
-    <ListView
-        android:id="@android:id/list"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:paddingTop="8dp"
-        android:paddingBottom="88dp"
-        android:clipToPadding="false"
-        android:divider="@null"
-        android:dividerHeight="0dp"
-        android:listSelector="@android:color/transparent"
-        android:scrollbars="vertical" />
+        android:orientation="vertical">
+
+        <!-- Persistent horizontal category filter capsule bar -->
+        <HorizontalScrollView
+            android:id="@+id/category_filter_bar"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:background="#F8FAFC"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/category_chips_container"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#E2E8F0" />
+
+        <!-- Primary notes list -->
+        <ListView
+            android:id="@android:id/list"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:paddingTop="6dp"
+            android:paddingBottom="88dp"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:dividerHeight="0dp"
+            android:listSelector="@android:color/transparent"
+            android:scrollbars="vertical" />
+
+    </LinearLayout>
 
     <!-- Empty state view displayed automatically when list is empty -->
     <LinearLayout

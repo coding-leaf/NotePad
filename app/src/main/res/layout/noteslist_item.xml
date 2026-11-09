@@ -20,7 +20,7 @@
     android:orientation="vertical"
     android:descendantFocusability="blocksDescendants">
 
-    <!-- Month group header (e.g. 2026年11月) -->
+    <!-- Section / Month group header (e.g. 📌 置顶笔记 or 2026年11月) -->
     <TextView
         android:id="@+id/text_month_header"
         android:layout_width="match_parent"
@@ -36,6 +36,7 @@
 
     <!-- Card container -->
     <LinearLayout
+        android:id="@+id/card_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginLeft="12dp"
@@ -92,7 +93,7 @@
                 android:textColor="#6E7681"
                 android:textSize="13sp" />
 
-            <!-- Bottom row: timestamp + category badge -->
+            <!-- Bottom row: timestamp + category badge + todo progress badge -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -122,23 +123,37 @@
                     android:textSize="11sp"
                     android:visibility="gone" />
 
+                <TextView
+                    android:id="@+id/text_todo_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="8dp"
+                    android:paddingLeft="8dp"
+                    android:paddingRight="8dp"
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp"
+                    android:singleLine="true"
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
             </LinearLayout>
 
         </LinearLayout>
 
-        <!-- Right: quick action (Delete) -->
+        <!-- Right: high-frequency Pin action button -->
         <ImageButton
-            android:id="@+id/btn_item_delete"
+            android:id="@+id/btn_item_pin"
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:layout_marginLeft="8dp"
             android:background="@drawable/bg_icon_button"
-            android:contentDescription="@string/action_delete"
+            android:contentDescription="@string/action_pin"
             android:focusable="false"
             android:focusableInTouchMode="false"
-            android:padding="6dp"
+            android:padding="7dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_action_delete" />
+            android:src="@drawable/ic_pin_inactive" />
 
     </LinearLayout>
 
