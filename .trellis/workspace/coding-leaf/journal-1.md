@@ -97,3 +97,26 @@ Implemented Schema v3 custom category column and non-destructive migration, dyna
 ### Status
 
 [OK] **Completed**
+
+
+## Session 5: Organizer Workflow and Product Upgrade (Schema v4, Pinned Notes, Color Cards, Todo Checklist, JSON Backup)
+<!-- trellis-session: v=2 fp=4d1f11230ac42c35 -->
+
+**Date**: 2026-11-09
+**Task**: Organizer Workflow and Product Upgrade (Schema v4, Pinned Notes, Color Cards, Todo Checklist, JSON Backup)
+**Branch**: `main`
+
+### Summary
+
+Upgraded NotePad into a complete task & study/work organizer product with Schema v4 (color, is_pinned), persistent horizontal category capsule bar, pinned section grouping, per-note color cards, interactive todo checklist with progress badge, system share, and local JSON backup/restore.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d16503b` | feat(organizer): add schema v4, pinned notes, color cards, todo checklist, and json backup |
+| `a58e219` | docs(readme,spec): update product architecture README and backend specs for schema v4 |
+
+### Status
+
+[OK] **Completed**
