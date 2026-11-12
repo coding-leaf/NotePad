@@ -43,6 +43,8 @@ NotePad/
             │   └── widget/
             │       ├── BatchActionBarView.java  # Bottom floating capsule bar for multi-select batch actions
             │       ├── HeatmapView.java         # Pure Canvas 16x7 contribution heatmap with day hit-testing
+            │       ├── InsightsHeatmapDialog.java # Secondary-menu dialog hosting knowledge metrics & HeatmapView
+            │       ├── NotebookHubDialog.java   # Grouped notebook directory & lifecycle space switcher dialog
             │       └── RandomWalkDialog.java    # Random historical note review card dialog
 │           └── res/
 │               ├── drawable/                    # Default resolution drawable assets

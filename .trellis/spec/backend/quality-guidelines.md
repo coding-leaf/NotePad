@@ -78,11 +78,15 @@ pinButton.setFocusableInTouchMode(false);
 ```
 after attaching click listeners inside `bindView()`.
 
+### 2.7 Scoping `@android:id/empty` Inside the List Viewport
+Never place `@android:id/empty` directly centered inside a full-screen root `FrameLayout` when top navigation bars or filter banners exist, otherwise empty states paint over top bars. Always wrap `@android:id/list` and `@android:id/empty` together inside a dedicated `<FrameLayout android:layout_height="0dp" android:layout_weight="1">` below all headers.
+
 ---
 
 ## 3. Testing Requirements
 
 ### 3.1 ContentProvider Testing (`NotePadProviderTest.java`)
+- Note on `openFile` / cache tests: `NotePadProvider.openFile()` resolves `getContext().getCacheDir()` on the provider's isolated context; tests seeding cache files must write to `getProvider().getContext().getCacheDir()`, not `NotePadProviderTest.getContext().getCacheDir()`.
 - Extends `ProviderTestCase2<NotePadProvider>`.
 - Provider tests run in a mock-isolated environment using `MockContentResolver` and an isolated SQLite database that is created and destroyed per test.
 - Every CRUD route, URI matching behavior, projection map check, default values assignment, and asset streaming (`openPipeHelper`) must have a corresponding test method.
