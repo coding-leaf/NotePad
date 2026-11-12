@@ -9,240 +9,85 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Workspace switcher capsule tabs: 便签 | 归档库 | 回收站 -->
+        <!-- Single-row top navigation: [Notebook Hub Icon] + [Category Capsules OR Workspace Banner] -->
         <LinearLayout
-            android:id="@+id/workspace_bar"
+            android:id="@+id/top_navigation_row"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:background="#FFFFFF"
+            android:layout_height="50dp"
+            android:background="#F8FAFC"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="12dp"
             android:paddingRight="12dp">
 
-            <TextView
-                android:id="@+id/tab_workspace_active"
+            <ImageButton
+                android:id="@+id/btn_notebook_hub"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_marginRight="10dp"
+                android:background="@drawable/bg_notebook_hub_btn"
+                android:contentDescription="@string/notebook_hub_desc"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_notebook_hub" />
+
+            <!-- Persistent horizontal category filter capsule bar (WORKSPACE_ACTIVE) -->
+            <HorizontalScrollView
+                android:id="@+id/category_filter_bar"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:layout_marginRight="4dp"
-                android:background="@drawable/bg_category_chip"
-                android:gravity="center"
-                android:text="@string/workspace_active"
-                android:textColor="#2563EB"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tab_workspace_archived"
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_weight="1"
-                android:layout_marginLeft="4dp"
-                android:layout_marginRight="4dp"
-                android:gravity="center"
-                android:text="@string/workspace_archived"
-                android:textColor="#64748B"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/tab_workspace_trashed"
-                android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_weight="1"
-                android:layout_marginLeft="4dp"
-                android:gravity="center"
-                android:text="@string/workspace_trashed"
-                android:textColor="#64748B"
-                android:textSize="13sp" />
-
-        </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#E2E8F0" />
-
-        <!-- Collapsible Insights & Native Canvas Heatmap Section -->
-        <LinearLayout
-            android:id="@+id/insights_toggle_bar"
-            android:layout_width="match_parent"
-            android:layout_height="36dp"
-            android:background="#F8FAFC"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingLeft="14dp"
-            android:paddingRight="14dp">
-
-            <TextView
-                android:id="@+id/text_insights_toggle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/insights_panel_title"
-                android:textColor="#475569"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/text_insights_arrow"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/insights_arrow_down"
-                android:textColor="#64748B"
-                android:textSize="14sp" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/insights_container"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="#F8FAFC"
-            android:orientation="vertical"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="10dp"
-            android:visibility="gone">
-
-            <!-- 4 Dimensions Metrics Row -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:baselineAligned="false"
-                android:orientation="horizontal"
-                android:paddingTop="6dp"
-                android:paddingBottom="8dp">
+                android:scrollbars="none">
 
                 <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <TextView
-                        android:id="@+id/stat_total_notes"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_default_zero"
-                        android:textColor="#0F172A"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_notes_count"
-                        android:textColor="#64748B"
-                        android:textSize="11sp" />
-                </LinearLayout>
+                    android:id="@+id/category_chips_container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <TextView
-                        android:id="@+id/stat_total_chars"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_default_zero"
-                        android:textColor="#0F172A"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_char_count"
-                        android:textColor="#64748B"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <TextView
-                        android:id="@+id/stat_current_streak"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_default_streak"
-                        android:textColor="#2563EB"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_streak_days"
-                        android:textColor="#64748B"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <TextView
-                        android:id="@+id/stat_todo_rate"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_default_rate"
-                        android:textColor="#16A34A"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/insights_todo_rate"
-                        android:textColor="#64748B"
-                        android:textSize="11sp" />
-                </LinearLayout>
-
-            </LinearLayout>
-
-            <!-- Pure Canvas Contribution Heatmap (16x7) -->
-            <com.example.android.notepad.widget.HeatmapView
-                android:id="@+id/heatmap_view"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp" />
-
-            <!-- Active date filter banner chip -->
-            <LinearLayout
-                android:id="@+id/filter_date_banner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingTop="4dp"
+            <!-- Space banner bar (WORKSPACE_ARCHIVED / WORKSPACE_TRASHED) -->
+            <RelativeLayout
+                android:id="@+id/workspace_banner_bar"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
                 android:visibility="gone">
 
                 <TextView
-                    android:id="@+id/text_filter_date"
-                    android:layout_width="0dp"
+                    android:id="@+id/btn_back_to_active"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
+                    android:layout_alignParentRight="true"
+                    android:layout_centerVertical="true"
+                    android:background="@drawable/bg_category_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingLeft="10dp"
+                    android:paddingRight="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp"
+                    android:text="@string/workspace_back_to_all"
                     android:textColor="#2563EB"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
-                    android:id="@+id/btn_clear_date_filter"
-                    android:layout_width="wrap_content"
+                    android:id="@+id/text_workspace_banner_title"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_category_chip"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingBottom="2dp"
-                    android:text="@string/insights_clear_filter"
-                    android:textColor="#2563EB"
-                    android:textSize="11sp" />
-            </LinearLayout>
+                    android:layout_alignParentLeft="true"
+                    android:layout_centerVertical="true"
+                    android:layout_toLeftOf="@id/btn_back_to_active"
+                    android:layout_marginRight="8dp"
+                    android:ellipsize="end"
+                    android:singleLine="true"
+                    android:textColor="#334155"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+            </RelativeLayout>
 
         </LinearLayout>
 
@@ -251,80 +96,105 @@
             android:layout_height="1dp"
             android:background="#E2E8F0" />
 
-        <!-- Persistent horizontal category filter capsule bar -->
-        <HorizontalScrollView
-            android:id="@+id/category_filter_bar"
+        <!-- Lightweight active date filter banner (shown ONLY when heatmap date filter is active) -->
+        <LinearLayout
+            android:id="@+id/filter_date_banner"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:background="#F8FAFC"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:scrollbars="none">
+            android:layout_height="wrap_content"
+            android:background="#EFF6FF"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="14dp"
+            android:paddingRight="14dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp"
+            android:visibility="gone">
 
-            <LinearLayout
-                android:id="@+id/category_chips_container"
+            <TextView
+                android:id="@+id/text_filter_date"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#2563EB"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_clear_date_filter"
                 android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_category_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="3dp"
+                android:paddingBottom="3dp"
+                android:text="@string/insights_clear_filter"
+                android:textColor="#2563EB"
+                android:textSize="11sp" />
+        </LinearLayout>
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#E2E8F0" />
-
-        <!-- Primary notes list -->
-        <ListView
-            android:id="@android:id/list"
+        <!-- Scoped list + empty-state container strictly BELOW navigation & banners -->
+        <FrameLayout
+            android:id="@+id/list_content_container"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:paddingTop="6dp"
-            android:paddingBottom="88dp"
-            android:clipToPadding="false"
-            android:divider="@null"
-            android:dividerHeight="0dp"
-            android:listSelector="@android:color/transparent"
-            android:scrollbars="vertical" />
+            android:layout_weight="1">
 
-    </LinearLayout>
+            <ListView
+                android:id="@android:id/list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:paddingTop="6dp"
+                android:paddingBottom="88dp"
+                android:clipToPadding="false"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:listSelector="@android:color/transparent"
+                android:scrollbars="vertical" />
 
-    <!-- Empty state view displayed automatically when list is empty -->
-    <LinearLayout
-        android:id="@android:id/empty"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="32dp"
-        android:visibility="gone">
+            <!-- Empty state view displayed automatically inside list viewport only -->
+            <LinearLayout
+                android:id="@android:id/empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:clickable="false"
+                android:focusable="false"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="32dp"
+                android:visibility="gone">
 
-        <ImageView
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:contentDescription="@null"
-            android:src="@drawable/ic_empty_notes" />
+                <ImageView
+                    android:layout_width="64dp"
+                    android:layout_height="64dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_empty_notes" />
 
-        <TextView
-            android:id="@+id/empty_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/empty_notes_title"
-            android:textColor="#64748B"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/empty_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/empty_notes_title"
+                    android:textColor="#64748B"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/empty_subtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="@string/empty_notes_subtitle"
-            android:textColor="#94A3B8"
-            android:textSize="14sp" />
+                <TextView
+                    android:id="@+id/empty_subtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/empty_notes_subtitle"
+                    android:textColor="#94A3B8"
+                    android:textSize="14sp" />
+
+            </LinearLayout>
+
+        </FrameLayout>
 
     </LinearLayout>
 

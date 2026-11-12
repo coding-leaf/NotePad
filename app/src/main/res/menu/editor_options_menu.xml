@@ -9,10 +9,6 @@
           android:icon="@drawable/ic_action_pin"
           android:title="@string/menu_pin"
           android:showAsAction="ifRoom" />
-    <item android:id="@+id/menu_category"
-          android:icon="@drawable/ic_action_category"
-          android:title="@string/menu_category"
-          android:showAsAction="ifRoom" />
     <item android:id="@+id/menu_bg_color"
           android:icon="@drawable/ic_action_palette"
           android:title="@string/menu_bg_color"
@@ -34,16 +30,18 @@
           android:icon="@drawable/ic_action_share"
           android:title="@string/menu_share"
           android:showAsAction="ifRoom" />
-    <item android:id="@+id/menu_share_image"
-          android:title="@string/menu_share_image"
-          android:showAsAction="never" />
     <item android:id="@+id/menu_archive"
           android:title="@string/menu_archive"
           android:showAsAction="never" />
+    <item android:id="@+id/menu_restore_note"
+          android:title="@string/menu_restore_note"
+          android:showAsAction="ifRoom|withText"
+          android:visible="false" />
     <item android:id="@+id/menu_revert"
-          android:title="@string/menu_revert" />
+          android:title="@string/menu_revert"
+          android:showAsAction="never" />
     <item android:id="@+id/menu_delete"
           android:icon="@drawable/ic_action_delete_white"
-          android:title="@string/menu_delete"
+          android:title="@string/menu_trash"
           android:showAsAction="ifRoom|withText" />
 </menu>

@@ -1,52 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Search action with widget -->
+    <!-- Search action with widget (only ActionBar icon) -->
     <item android:id="@+id/menu_search"
           android:icon="@android:drawable/ic_menu_search"
           android:title="@string/menu_search"
           android:actionViewClass="android.widget.SearchView"
-          android:showAsAction="always|collapseActionView" />
+          android:showAsAction="ifRoom|collapseActionView" />
 
-    <!-- Category dynamic filter -->
-    <item android:id="@+id/menu_category_filter"
-          android:icon="@drawable/ic_action_category"
-          android:title="@string/menu_category"
-          android:showAsAction="always" />
+    <!-- Insights & 16x7 Heatmap Dialog (moved from home header into secondary menu) -->
+    <item android:id="@+id/menu_insights"
+          android:title="@string/menu_insights"
+          android:showAsAction="never" />
 
     <!-- Random Walk serendipitous review -->
     <item android:id="@+id/menu_random_walk"
           android:title="@string/menu_random_walk"
-          android:showAsAction="ifRoom" />
+          android:showAsAction="never" />
 
     <!-- Batch multi-select mode -->
     <item android:id="@+id/menu_batch_mode"
           android:title="@string/menu_batch_mode"
-          android:showAsAction="ifRoom" />
-
-    <!-- Workspace switcher submenu -->
-    <item android:id="@+id/menu_workspace"
-          android:title="@string/menu_workspace"
-          android:showAsAction="never">
-        <menu>
-            <item android:id="@+id/menu_workspace_active"
-                  android:title="@string/workspace_active" />
-            <item android:id="@+id/menu_workspace_archived"
-                  android:title="@string/workspace_archived" />
-            <item android:id="@+id/menu_workspace_trashed"
-                  android:title="@string/workspace_trashed" />
-        </menu>
-    </item>
-
-    <!-- Empty Trash (visible in Trash workspace) -->
-    <item android:id="@+id/menu_empty_trash"
-          android:title="@string/menu_empty_trash"
           android:showAsAction="never" />
 
     <!-- Sort sub-menu -->
     <item android:id="@+id/menu_sort"
-          android:icon="@drawable/ic_action_sort"
           android:title="@string/menu_sort"
-          android:showAsAction="ifRoom">
+          android:showAsAction="never">
         <menu>
             <item android:id="@+id/menu_sort_modified"
                   android:title="@string/menu_sort_modified" />
@@ -64,15 +43,14 @@
           android:title="@string/menu_backup_restore"
           android:showAsAction="never" />
 
-    <!-- Standard application action (creating a new note, moved to overflow since FAB is primary) -->
-    <item android:id="@+id/menu_add"
-          android:title="@string/menu_add"
-          android:alphabeticShortcut='a'
-          android:showAsAction="never" />
-
     <!-- Paste clipboard data into a new note -->
     <item android:id="@+id/menu_paste"
           android:title="@string/menu_paste"
           android:alphabeticShortcut='p'
+          android:showAsAction="never" />
+
+    <!-- Empty Recently Deleted (only visible in WORKSPACE_TRASHED) -->
+    <item android:id="@+id/menu_empty_trash"
+          android:title="@string/menu_empty_trash"
           android:showAsAction="never" />
 </menu>

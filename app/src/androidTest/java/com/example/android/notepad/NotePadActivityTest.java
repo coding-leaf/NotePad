@@ -19,14 +19,20 @@ package com.example.android.notepad;
 import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.ContentValues;
+import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.test.ActivityInstrumentationTestCase2;
+import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupMenu;
 import android.widget.TextView;
+
+import com.example.android.notepad.widget.NotebookHubDialog;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -41,6 +47,16 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
 
     public NotePadActivityTest() {
         super(NotesList.class);
+    }
+
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        getInstrumentation().getTargetContext()
+                .getSharedPreferences(NotebookHubDialog.PREFS_NOTEBOOKS, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit();
     }
 
     private MenuItem createMenuItemWithId(final int itemId) {
@@ -714,6 +730,206 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         assertEquals(1, multiStats.cells[111].count);
         assertEquals(1, multiStats.cells[108].count);
         assertEquals(2, multiStats.totalHeatmapEdits);
+    }
+
+    /**
+     * Verifies that @android:id/empty is strictly scoped inside list_content_container
+     * below top_navigation_row and filter_date_banner, never overlapping headers.
+     */
+    public void testEmptyStateScopedInsideListContainer() {
+        NotesList activity = getActivity();
+        View emptyView = activity.findViewById(android.R.id.empty);
+        View listView = activity.findViewById(android.R.id.list);
+        View listContainer = activity.findViewById(R.id.list_content_container);
+        View topNavRow = activity.findViewById(R.id.top_navigation_row);
+        View dateBanner = activity.findViewById(R.id.filter_date_banner);
+
+        assertNotNull("list_content_container must exist", listContainer);
+        assertNotNull("top_navigation_row must exist", topNavRow);
+        assertNotNull("filter_date_banner must exist", dateBanner);
+        assertSame("Empty view must be a direct child of list_content_container",
+                listContainer, emptyView.getParent());
+        assertSame("ListView must share parent list_content_container with empty view",
+                listContainer, listView.getParent());
+        assertFalse("Empty view must not intercept clicks", emptyView.isClickable());
+        assertEquals("Date filter banner must be GONE by default", View.GONE, dateBanner.getVisibility());
+
+        ViewGroup columnParent = (ViewGroup) listContainer.getParent();
+        int topNavIndex = columnParent.indexOfChild(topNavRow);
+        int dateBannerIndex = columnParent.indexOfChild(dateBanner);
+        int listContainerIndex = columnParent.indexOfChild(listContainer);
+        assertTrue("top_navigation_row must appear above filter_date_banner", topNavIndex < dateBannerIndex);
+        assertTrue("filter_date_banner must appear above list_content_container", dateBannerIndex < listContainerIndex);
+    }
+
+    /**
+     * Verifies single-row Notebook Hub button, workspace banner toggle, and custom notebook persistence.
+     */
+    public void testSingleRowNotebookHubNavigationAndCustomNotebooks() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        View btnHub = activity.findViewById(R.id.btn_notebook_hub);
+        View categoryBar = activity.findViewById(R.id.category_filter_bar);
+        View workspaceBanner = activity.findViewById(R.id.workspace_banner_bar);
+        assertNotNull("btn_notebook_hub must exist", btnHub);
+        assertEquals(View.VISIBLE, btnHub.getVisibility());
+        assertEquals(View.VISIBLE, categoryBar.getVisibility());
+        assertEquals(View.GONE, workspaceBanner.getVisibility());
+
+        NotebookHubDialog.saveCustomNotebook(activity, "Reading");
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.refreshCategoryFilterBar();
+                activity.setCategoryFilter("Reading");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        LinearLayout chipsContainer = (LinearLayout) activity.findViewById(R.id.category_chips_container);
+        boolean foundReadingChip = false;
+        for (int i = 0; i < chipsContainer.getChildCount(); i++) {
+            View child = chipsContainer.getChildAt(i);
+            if (child instanceof TextView && "Reading".equals(((TextView) child).getText().toString())) {
+                foundReadingChip = true;
+                break;
+            }
+        }
+        assertTrue("Newly created notebook must appear in category capsule bar even with 0 notes", foundReadingChip);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_TRASHED);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(View.GONE, categoryBar.getVisibility());
+        assertEquals(View.VISIBLE, workspaceBanner.getVisibility());
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.findViewById(R.id.btn_back_to_active).performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(NotesList.WORKSPACE_ACTIVE, activity.getCurrentWorkspace());
+        assertEquals(View.VISIBLE, categoryBar.getVisibility());
+        assertEquals(View.GONE, workspaceBanner.getVisibility());
+    }
+
+    /**
+     * Verifies strict per-space overflow menu visibility isolation across Active, Archived, and Recently Deleted.
+     */
+    public void testWorkspaceMenuIsolationAcrossSpaces() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        ContentValues vActive = new ContentValues();
+        vActive.put(NotePad.Notes.COLUMN_NAME_TITLE, "ActiveMenuNote");
+        vActive.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vActive);
+
+        ContentValues vTrashed = new ContentValues();
+        vTrashed.put(NotePad.Notes.COLUMN_NAME_TITLE, "TrashedMenuNote");
+        vTrashed.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_TRASHED);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vTrashed);
+
+        final PopupMenu popup = new PopupMenu(activity, activity.findViewById(R.id.btn_notebook_hub));
+        activity.getMenuInflater().inflate(R.menu.list_options_menu, popup.getMenu());
+        final Menu menu = popup.getMenu();
+
+        // 1. WORKSPACE_ACTIVE
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_ACTIVE);
+                activity.onPrepareOptionsMenu(menu);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(menu.findItem(R.id.menu_insights).isVisible());
+        assertTrue(menu.findItem(R.id.menu_random_walk).isVisible());
+        assertTrue(menu.findItem(R.id.menu_sort).isVisible());
+        assertTrue(menu.findItem(R.id.menu_backup_restore).isVisible());
+        assertFalse(menu.findItem(R.id.menu_empty_trash).isVisible());
+
+        // 2. WORKSPACE_ARCHIVED
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_ARCHIVED);
+                activity.onPrepareOptionsMenu(menu);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(menu.findItem(R.id.menu_insights).isVisible());
+        assertTrue(menu.findItem(R.id.menu_sort).isVisible());
+        assertFalse(menu.findItem(R.id.menu_random_walk).isVisible());
+        assertFalse(menu.findItem(R.id.menu_backup_restore).isVisible());
+        assertFalse(menu.findItem(R.id.menu_paste).isVisible());
+        assertFalse(menu.findItem(R.id.menu_empty_trash).isVisible());
+
+        // 3. WORKSPACE_TRASHED
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_TRASHED);
+                activity.onPrepareOptionsMenu(menu);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(menu.findItem(R.id.menu_empty_trash).isVisible());
+        assertTrue(menu.findItem(R.id.menu_empty_trash).isEnabled());
+        assertTrue(menu.findItem(R.id.menu_batch_mode).isVisible());
+        assertFalse(menu.findItem(R.id.menu_insights).isVisible());
+        assertFalse(menu.findItem(R.id.menu_random_walk).isVisible());
+        assertFalse(menu.findItem(R.id.menu_sort).isVisible());
+        assertFalse(menu.findItem(R.id.menu_backup_restore).isVisible());
+        assertFalse(menu.findItem(R.id.menu_paste).isVisible());
+    }
+
+    /**
+     * Verifies heatmap date filter banner shows only when active and clears cleanly.
+     */
+    public void testHeatmapDayFilterBannerVisibility() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        final long now = System.currentTimeMillis();
+        ContentValues vToday = new ContentValues();
+        vToday.put(NotePad.Notes.COLUMN_NAME_TITLE, "TodayNote");
+        vToday.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, now);
+        vToday.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vToday);
+
+        final View banner = activity.findViewById(R.id.filter_date_banner);
+        assertEquals(View.GONE, banner.getVisibility());
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.applyHeatmapDayFilter(now - 60000L, now + 60000L, "2026-11-12", 1);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(View.VISIBLE, banner.getVisibility());
+        assertEquals(1, activity.getListAdapter().getCount());
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.findViewById(R.id.btn_clear_date_filter).performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(View.GONE, banner.getVisibility());
     }
 }
 

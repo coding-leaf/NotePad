@@ -21,6 +21,7 @@ import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.util.NoteCardRenderer;
 import com.example.android.notepad.util.NoteShareHelper;
 import com.example.android.notepad.util.TodoHelper;
+import com.example.android.notepad.widget.NotebookHubDialog;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -77,6 +78,7 @@ public class NoteEditor extends Activity {
     // SharedPreferences constants for paper background (backward compatible)
     public static final String PREFS_NAME = "notepad_prefs";
     public static final String PREF_KEY_BG_COLOR = "paper_bg_color";
+    public static final String EXTRA_INITIAL_CATEGORY = "com.example.android.notepad.INITIAL_CATEGORY";
 
     public static final int COLOR_PAPER_WHITE = NotePad.Notes.COLOR_DEFAULT_WHITE;
     public static final int COLOR_PAPER_WARM = NotePad.Notes.COLOR_WARM_YELLOW;
@@ -133,6 +135,8 @@ public class NoteEditor extends Activity {
     private TextView mMetaText;
     private TextView mTodoToggleChip;
     private TextView mCategoryChip;
+    private View mEditorQuickBar;
+    private View mEditorQuickDivider;
     private EditText mText;
     private String mOriginalContent;
     private String mOriginalTitle;
@@ -197,7 +201,15 @@ public class NoteEditor extends Activity {
         } else if (Intent.ACTION_INSERT.equals(action)
                 || Intent.ACTION_PASTE.equals(action)) {
             mState = STATE_INSERT;
-            mUri = getContentResolver().insert(intent.getData(), null);
+            ContentValues initialValues = null;
+            if (Intent.ACTION_INSERT.equals(action)) {
+                String initialCategory = intent.getStringExtra(EXTRA_INITIAL_CATEGORY);
+                if (initialCategory != null && initialCategory.trim().length() > 0) {
+                    initialValues = new ContentValues();
+                    initialValues.put(NotePad.Notes.COLUMN_NAME_CATEGORY, initialCategory.trim());
+                }
+            }
+            mUri = getContentResolver().insert(intent.getData(), initialValues);
 
             if (mUri == null) {
                 Log.e(TAG, "Failed to insert new note into " + getIntent().getData());
@@ -231,11 +243,13 @@ public class NoteEditor extends Activity {
         mMetaText = (TextView) findViewById(R.id.note_meta);
         mTodoToggleChip = (TextView) findViewById(R.id.btn_todo_toggle);
         mCategoryChip = (TextView) findViewById(R.id.btn_category_chip);
+        mEditorQuickBar = findViewById(R.id.editor_quick_bar);
+        mEditorQuickDivider = findViewById(R.id.editor_quick_divider);
         mText = (EditText) findViewById(R.id.note);
         mMetaDateFormat = new SimpleDateFormat(
                 getString(R.string.date_time_format), Locale.getDefault());
 
-        // Wire todo checklist toggle chip click
+        // Wire consolidated todo checklist toggle chip click
         if (mTodoToggleChip != null) {
             mTodoToggleChip.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -256,15 +270,6 @@ public class NoteEditor extends Activity {
         }
 
         // Wire quick-insert accessory bar actions
-        View quickTodo = findViewById(R.id.btn_quick_todo);
-        if (quickTodo != null) {
-            quickTodo.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    toggleCurrentLineTodo();
-                }
-            });
-        }
         View quickTag = findViewById(R.id.btn_quick_tag);
         if (quickTag != null) {
             quickTag.setOnClickListener(new View.OnClickListener() {
@@ -631,9 +636,34 @@ public class NoteEditor extends Activity {
 
             updateCategoryChip();
             updateMetaBar();
+            applyReadOnlyForTrashedNote();
+            invalidateOptionsMenu();
         } else {
             setTitle(getText(R.string.error_title));
             mText.setText(getText(R.string.error_message));
+        }
+    }
+
+    private void applyReadOnlyForTrashedNote() {
+        boolean isTrashed = (mCurrentStatus == NotePad.Notes.STATUS_TRASHED);
+        if (mEditorQuickBar != null) {
+            mEditorQuickBar.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
+        }
+        if (mEditorQuickDivider != null) {
+            mEditorQuickDivider.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
+        }
+        if (mCategoryChip != null) {
+            mCategoryChip.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
+        }
+        if (mTitleText != null) {
+            mTitleText.setFocusable(!isTrashed);
+            mTitleText.setFocusableInTouchMode(!isTrashed);
+            mTitleText.setCursorVisible(!isTrashed);
+        }
+        if (mText != null) {
+            mText.setFocusable(!isTrashed);
+            mText.setFocusableInTouchMode(!isTrashed);
+            mText.setCursorVisible(!isTrashed);
         }
     }
 
@@ -656,6 +686,9 @@ public class NoteEditor extends Activity {
         super.onPause();
 
         if (mCursor != null) {
+            if (mCurrentStatus == NotePad.Notes.STATUS_TRASHED) {
+                return;
+            }
             String text = mText.getText().toString();
             String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
             int totalLength = text.length() + title.length();
@@ -690,41 +723,69 @@ public class NoteEditor extends Activity {
 
     @Override
     public boolean onPrepareOptionsMenu(Menu menu) {
+        boolean isTrashed = (mCurrentStatus == NotePad.Notes.STATUS_TRASHED);
+        boolean isInsert = (mState == STATE_INSERT);
+
+        MenuItem saveItem = menu.findItem(R.id.menu_save);
+        if (saveItem != null) {
+            saveItem.setVisible(!isTrashed);
+        }
+
         MenuItem pinItem = menu.findItem(R.id.menu_pin);
         if (pinItem != null) {
+            pinItem.setVisible(!isTrashed);
             pinItem.setTitle((mCurrentPinned != 0) ? R.string.menu_unpin : R.string.menu_pin);
+        }
+
+        MenuItem bgColorItem = menu.findItem(R.id.menu_bg_color);
+        if (bgColorItem != null) {
+            bgColorItem.setVisible(!isTrashed);
+        }
+
+        MenuItem shareItem = menu.findItem(R.id.menu_share);
+        if (shareItem != null) {
+            shareItem.setVisible(!isTrashed);
         }
 
         MenuItem archiveItem = menu.findItem(R.id.menu_archive);
         if (archiveItem != null) {
+            archiveItem.setVisible(!isTrashed && !isInsert);
             archiveItem.setTitle((mCurrentStatus == NotePad.Notes.STATUS_ARCHIVED)
                     ? R.string.menu_unarchive : R.string.menu_archive);
         }
 
-        if (mCursor != null) {
-            String savedNote = mCursor.getString(COLUMN_INDEX_NOTE);
-            String currentNote = mText.getText().toString();
-            String savedTitle = mCursor.getString(COLUMN_INDEX_TITLE);
-            String currentTitle = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
-            String savedCat = mCursor.getString(COLUMN_INDEX_CATEGORY);
-            if (savedCat == null) {
-                savedCat = "";
-            }
-            int savedColor = mCursor.isNull(COLUMN_INDEX_COLOR)
-                    ? COLOR_PAPER_WHITE
-                    : mCursor.getInt(COLUMN_INDEX_COLOR);
+        MenuItem restoreItem = menu.findItem(R.id.menu_restore_note);
+        if (restoreItem != null) {
+            restoreItem.setVisible(isTrashed);
+        }
 
-            MenuItem revertItem = menu.findItem(R.id.menu_revert);
-            if (revertItem != null) {
+        MenuItem deleteItem = menu.findItem(R.id.menu_delete);
+        if (deleteItem != null) {
+            deleteItem.setTitle(isTrashed ? R.string.menu_delete_permanent : R.string.menu_trash);
+        }
+
+        MenuItem revertItem = menu.findItem(R.id.menu_revert);
+        if (revertItem != null) {
+            if (isTrashed) {
+                revertItem.setVisible(false);
+            } else if (mCursor != null && !mCursor.isClosed() && mCursor.moveToFirst()) {
+                String savedNote = mCursor.getString(COLUMN_INDEX_NOTE);
+                String currentNote = mText.getText().toString();
+                String savedTitle = mCursor.getString(COLUMN_INDEX_TITLE);
+                String currentTitle = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
+                String savedCat = mCursor.getString(COLUMN_INDEX_CATEGORY);
+                if (savedCat == null) {
+                    savedCat = "";
+                }
+                int savedColor = mCursor.isNull(COLUMN_INDEX_COLOR)
+                        ? COLOR_PAPER_WHITE
+                        : mCursor.getInt(COLUMN_INDEX_COLOR);
+
                 boolean noteSame = (savedNote != null && savedNote.equals(currentNote));
                 boolean titleSame = (savedTitle != null && savedTitle.equals(currentTitle));
                 boolean catSame = savedCat.equals(mCurrentCategory != null ? mCurrentCategory : "");
                 boolean colorSame = (savedColor == mCurrentColor);
-                if (noteSame && titleSame && catSame && colorSame) {
-                    revertItem.setVisible(false);
-                } else {
-                    revertItem.setVisible(true);
-                }
+                revertItem.setVisible(!(noteSame && titleSame && catSame && colorSame));
             }
         }
         return super.onPrepareOptionsMenu(menu);
@@ -734,6 +795,10 @@ public class NoteEditor extends Activity {
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
         if (id == android.R.id.home) {
+            if (mCurrentStatus == NotePad.Notes.STATUS_TRASHED) {
+                finish();
+                return true;
+            }
             String text = mText.getText().toString();
             String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
             int totalLength = text.length() + title.length();
@@ -760,14 +825,11 @@ public class NoteEditor extends Activity {
         } else if (id == R.id.menu_share) {
             shareCurrentNote();
             return true;
-        } else if (id == R.id.menu_share_image) {
-            shareNoteAsImage();
-            return true;
         } else if (id == R.id.menu_archive) {
             toggleArchiveState();
             return true;
-        } else if (id == R.id.menu_category) {
-            showCategoryDialog();
+        } else if (id == R.id.menu_restore_note) {
+            restoreCurrentNote();
             return true;
         } else if (id == R.id.menu_delete) {
             confirmAndDeleteNote();
@@ -794,33 +856,27 @@ public class NoteEditor extends Activity {
         return super.onOptionsItemSelected(item);
     }
 
+    private void restoreCurrentNote() {
+        mCurrentStatus = NotePad.Notes.STATUS_ACTIVE;
+        if (mUri != null) {
+            ContentValues values = new ContentValues();
+            values.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+            getContentResolver().update(mUri, values, null, null);
+        }
+        if (mCursor != null) {
+            mCursor.close();
+            mCursor = null;
+        }
+        Toast.makeText(this, R.string.note_restored, Toast.LENGTH_SHORT).show();
+        finish();
+    }
+
     /**
      * Shows a dialog allowing the user to freely type a category or pick from previously created categories.
      */
     void showCategoryDialog() {
-        Cursor cursor = getContentResolver().query(
-                NotePad.Notes.CONTENT_URI,
-                new String[] { NotePad.Notes.COLUMN_NAME_CATEGORY },
-                null,
-                null,
-                NotePad.Notes.COLUMN_NAME_CATEGORY + " ASC"
-        );
-        final List<String> existingCats = new ArrayList<String>();
-        if (cursor != null) {
-            try {
-                while (cursor.moveToNext()) {
-                    String c = cursor.getString(0);
-                    if (c != null) {
-                        c = c.trim();
-                        if (c.length() > 0 && !existingCats.contains(c)) {
-                            existingCats.add(c);
-                        }
-                    }
-                }
-            } finally {
-                cursor.close();
-            }
-        }
+        final List<String> existingCats = NotebookHubDialog.getMergedNotebooks(
+                this, getContentResolver());
 
         LinearLayout dialogView = new LinearLayout(this);
         dialogView.setOrientation(LinearLayout.VERTICAL);

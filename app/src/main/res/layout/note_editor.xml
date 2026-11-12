@@ -36,7 +36,7 @@
         android:textSize="20sp"
         android:textStyle="bold" />
 
-    <!-- Metadata bar: last modified timestamp + live character count, todo toggle, and category chip -->
+    <!-- Metadata bar: last modified timestamp + live character count and notebook category chip -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -53,23 +53,6 @@
             android:layout_weight="1"
             android:textColor="#86909C"
             android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/btn_todo_toggle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginRight="8dp"
-            android:background="@drawable/bg_category_chip"
-            android:clickable="true"
-            android:focusable="true"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="@string/todo_chip_label"
-            android:textColor="#2563EB"
-            android:textSize="12sp"
-            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btn_category_chip"
@@ -94,7 +77,7 @@
         android:layout_height="1dp"
         android:background="#E2E8F0" />
 
-    <!-- Lightweight editor quick-insert accessory toolbar -->
+    <!-- Lightweight editor quick-insert accessory toolbar (consolidated single todo toggle) -->
     <HorizontalScrollView
         android:id="@+id/editor_quick_bar"
         android:layout_width="match_parent"
@@ -111,11 +94,13 @@
             android:orientation="horizontal">
 
             <TextView
-                android:id="@+id/btn_quick_todo"
+                android:id="@+id/btn_todo_toggle"
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
                 android:layout_marginRight="6dp"
                 android:background="@drawable/bg_category_chip"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
@@ -130,6 +115,8 @@
                 android:layout_height="26dp"
                 android:layout_marginRight="6dp"
                 android:background="@drawable/bg_category_chip"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
@@ -143,6 +130,8 @@
                 android:layout_height="26dp"
                 android:layout_marginRight="6dp"
                 android:background="@drawable/bg_category_chip"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
@@ -156,6 +145,8 @@
                 android:layout_height="26dp"
                 android:layout_marginRight="6dp"
                 android:background="@drawable/bg_category_chip"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
@@ -168,6 +159,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
                 android:background="@drawable/bg_category_chip"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
@@ -180,6 +173,7 @@
     </HorizontalScrollView>
 
     <View
+        android:id="@+id/editor_quick_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:background="#E2E8F0" />

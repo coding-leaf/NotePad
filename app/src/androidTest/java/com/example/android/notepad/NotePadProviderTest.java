@@ -720,7 +720,10 @@ public class NotePadProviderTest extends ProviderTestCase2<NotePadProvider> {
      * Tests openFile streaming route for shared note card PNGs.
      */
     public void testShareImageOpenFileStreaming() throws Exception {
-        java.io.File cacheDir = getContext().getCacheDir();
+        java.io.File cacheDir = getProvider().getContext().getCacheDir();
+        if (cacheDir != null && !cacheDir.exists()) {
+            cacheDir.mkdirs();
+        }
         java.io.File testImage = new java.io.File(cacheDir, "shared_note_888.png");
         java.io.FileOutputStream fos = new java.io.FileOutputStream(testImage);
         try {

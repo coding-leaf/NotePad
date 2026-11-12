@@ -17,15 +17,19 @@
 package com.example.android.notepad;
 
 import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.net.Uri;
 import android.test.ActivityInstrumentationTestCase2;
 import android.text.style.StrikethroughSpan;
+import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import java.lang.reflect.InvocationHandler;
@@ -462,5 +466,105 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
 
         cacheFile.delete();
         bitmap.recycle();
+    }
+
+    /**
+     * Verifies EXTRA_INITIAL_CATEGORY pre-populates the notebook category when creating a note inside a notebook.
+     */
+    public void testInitialCategoryExtraPrepopulatesNotebook() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        insertIntent.putExtra(NoteEditor.EXTRA_INITIAL_CATEGORY, "Study");
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        TextView categoryChip = (TextView) activity.findViewById(R.id.btn_category_chip);
+        assertEquals("Study", categoryChip.getText().toString());
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.setText("Study note body");
+                getInstrumentation().callActivityOnPause(activity);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        Cursor cursor = activity.getContentResolver().query(NotePad.Notes.CONTENT_URI, null, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertEquals(1, cursor.getCount());
+            assertTrue(cursor.moveToFirst());
+            assertEquals("Study", cursor.getString(cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_CATEGORY)));
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * Verifies consolidated todo button in quick bar, hidden archive on STATE_INSERT,
+     * and read-only + restore-only menu isolation when opening a trashed note.
+     */
+    public void testEditorMenuConsolidationAndTrashedReadOnlyIsolation() throws Throwable {
+        ContentResolver resolver = getInstrumentation().getTargetContext().getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(NotePad.Notes.COLUMN_NAME_TITLE, "TrashedNoteTitle");
+        values.put(NotePad.Notes.COLUMN_NAME_NOTE, "Trashed note body");
+        values.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_TRASHED);
+        Uri trashedUri = resolver.insert(NotePad.Notes.CONTENT_URI, values);
+        assertNotNull(trashedUri);
+
+        Intent editIntent = new Intent(Intent.ACTION_EDIT, trashedUri);
+        setActivityIntent(editIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        assertEquals(View.GONE, activity.findViewById(R.id.editor_quick_bar).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_category_chip).getVisibility());
+        assertFalse(activity.findViewById(R.id.note_title).isFocusable());
+        assertFalse(activity.findViewById(R.id.note).isFocusable());
+
+        final PopupMenu popup = new PopupMenu(activity, activity.findViewById(R.id.note));
+        activity.getMenuInflater().inflate(R.menu.editor_options_menu, popup.getMenu());
+        final Menu menu = popup.getMenu();
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.onPrepareOptionsMenu(menu);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertFalse(menu.findItem(R.id.menu_save).isVisible());
+        assertFalse(menu.findItem(R.id.menu_pin).isVisible());
+        assertFalse(menu.findItem(R.id.menu_bg_color).isVisible());
+        assertFalse(menu.findItem(R.id.menu_share).isVisible());
+        assertFalse(menu.findItem(R.id.menu_archive).isVisible());
+        assertTrue(menu.findItem(R.id.menu_restore_note).isVisible());
+        assertTrue(menu.findItem(R.id.menu_delete).isVisible());
+
+        // Trigger restore action -> status must become STATUS_ACTIVE
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.onOptionsItemSelected(createMenuItemWithId(R.id.menu_restore_note));
+                getInstrumentation().callActivityOnPause(activity);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        Cursor cursor = resolver.query(trashedUri, null, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertTrue(cursor.moveToFirst());
+            assertEquals(NotePad.Notes.STATUS_ACTIVE,
+                    cursor.getInt(cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_STATUS)));
+        } finally {
+            cursor.close();
+        }
     }
 }

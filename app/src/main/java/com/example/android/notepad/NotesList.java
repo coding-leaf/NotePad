@@ -39,7 +39,6 @@ import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.AdapterView;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -50,13 +49,13 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.example.android.notepad.data.BackupRestoreHelper;
-import com.example.android.notepad.data.NoteStatsHelper;
 import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.util.NoteShareHelper;
 import com.example.android.notepad.util.SearchHighlightHelper;
 import com.example.android.notepad.util.TodoHelper;
 import com.example.android.notepad.widget.BatchActionBarView;
-import com.example.android.notepad.widget.HeatmapView;
+import com.example.android.notepad.widget.InsightsHeatmapDialog;
+import com.example.android.notepad.widget.NotebookHubDialog;
 import com.example.android.notepad.widget.RandomWalkDialog;
 
 import java.text.SimpleDateFormat;
@@ -121,21 +120,13 @@ public class NotesList extends ListActivity {
     private final Set<Long> mSelectedIds = new HashSet<Long>();
 
     // UI View handles
-    private TextView mTabActive;
-    private TextView mTabArchived;
-    private TextView mTabTrashed;
-
+    private ImageButton mBtnNotebookHub;
     private View mCategoryFilterBar;
     private LinearLayout mCategoryChipsContainer;
+    private View mWorkspaceBannerBar;
+    private TextView mTextWorkspaceBannerTitle;
+    private View mBtnBackToActive;
 
-    private View mInsightsToggleBar;
-    private TextView mTextInsightsArrow;
-    private View mInsightsContainer;
-    private TextView mStatNotes;
-    private TextView mStatChars;
-    private TextView mStatStreak;
-    private TextView mStatTodo;
-    private HeatmapView mHeatmapView;
     private View mFilterDateBanner;
     private TextView mTextFilterDate;
     private View mBtnClearDateFilter;
@@ -184,84 +175,37 @@ public class NotesList extends ListActivity {
             intent.setData(NotePad.Notes.CONTENT_URI);
         }
 
-        // 1. Workspace tabs
-        mTabActive = (TextView) findViewById(R.id.tab_workspace_active);
-        mTabArchived = (TextView) findViewById(R.id.tab_workspace_archived);
-        mTabTrashed = (TextView) findViewById(R.id.tab_workspace_trashed);
-
-        if (mTabActive != null) {
-            mTabActive.setOnClickListener(new View.OnClickListener() {
+        // 1. Notebook Hub button & Workspace banner
+        mBtnNotebookHub = (ImageButton) findViewById(R.id.btn_notebook_hub);
+        if (mBtnNotebookHub != null) {
+            mBtnNotebookHub.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
+                    openNotebookHub();
+                }
+            });
+        }
+
+        // 2. Category filter bar & Workspace banner bar
+        mCategoryFilterBar = findViewById(R.id.category_filter_bar);
+        mCategoryChipsContainer = (LinearLayout) findViewById(R.id.category_chips_container);
+        mWorkspaceBannerBar = findViewById(R.id.workspace_banner_bar);
+        mTextWorkspaceBannerTitle = (TextView) findViewById(R.id.text_workspace_banner_title);
+        mBtnBackToActive = findViewById(R.id.btn_back_to_active);
+        if (mBtnBackToActive != null) {
+            mBtnBackToActive.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    mCurrentCategory = null;
                     switchWorkspace(WORKSPACE_ACTIVE);
                 }
             });
         }
-        if (mTabArchived != null) {
-            mTabArchived.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    switchWorkspace(WORKSPACE_ARCHIVED);
-                }
-            });
-        }
-        if (mTabTrashed != null) {
-            mTabTrashed.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    switchWorkspace(WORKSPACE_TRASHED);
-                }
-            });
-        }
 
-        // 2. Category filter bar
-        mCategoryFilterBar = findViewById(R.id.category_filter_bar);
-        mCategoryChipsContainer = (LinearLayout) findViewById(R.id.category_chips_container);
-
-        // 3. Insights panel and Canvas Heatmap
-        mInsightsToggleBar = findViewById(R.id.insights_toggle_bar);
-        mTextInsightsArrow = (TextView) findViewById(R.id.text_insights_arrow);
-        mInsightsContainer = findViewById(R.id.insights_container);
-        mStatNotes = (TextView) findViewById(R.id.stat_total_notes);
-        mStatChars = (TextView) findViewById(R.id.stat_total_chars);
-        mStatStreak = (TextView) findViewById(R.id.stat_current_streak);
-        mStatTodo = (TextView) findViewById(R.id.stat_todo_rate);
-        mHeatmapView = (HeatmapView) findViewById(R.id.heatmap_view);
+        // 3. Lightweight date filter banner (heatmap selection)
         mFilterDateBanner = findViewById(R.id.filter_date_banner);
         mTextFilterDate = (TextView) findViewById(R.id.text_filter_date);
         mBtnClearDateFilter = findViewById(R.id.btn_clear_date_filter);
-
-        if (mInsightsToggleBar != null) {
-            mInsightsToggleBar.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    toggleInsightsPanel();
-                }
-            });
-        }
-
-        if (mHeatmapView != null) {
-            mHeatmapView.setOnHeatmapDayClickListener(new HeatmapView.OnHeatmapDayClickListener() {
-                @Override
-                public void onDaySelected(long dayStartMs, long dayEndMs, String dateKey, int count) {
-                    mHeatmapDayStartMs = dayStartMs;
-                    mHeatmapDayEndMs = dayEndMs;
-                    if (mFilterDateBanner != null) {
-                        mFilterDateBanner.setVisibility(View.VISIBLE);
-                    }
-                    if (mTextFilterDate != null) {
-                        mTextFilterDate.setText(String.format(
-                                getString(R.string.insights_filter_active_format), dateKey, count));
-                    }
-                    performQuery(mCurrentFilter);
-                }
-
-                @Override
-                public void onSelectionCleared() {
-                    clearHeatmapDayFilter();
-                }
-            });
-        }
 
         if (mBtnClearDateFilter != null) {
             mBtnClearDateFilter.setOnClickListener(new View.OnClickListener() {
@@ -282,6 +226,11 @@ public class NotesList extends ListActivity {
                 public void onClick(View v) {
                     Intent insertIntent = new Intent(Intent.ACTION_INSERT, getIntent().getData());
                     insertIntent.setClass(NotesList.this, NoteEditor.class);
+                    if (mCurrentWorkspace == WORKSPACE_ACTIVE
+                            && mCurrentCategory != null
+                            && mCurrentCategory.trim().length() > 0) {
+                        insertIntent.putExtra(NoteEditor.EXTRA_INITIAL_CATEGORY, mCurrentCategory.trim());
+                    }
                     startActivity(insertIntent);
                 }
             });
@@ -532,7 +481,7 @@ public class NotesList extends ListActivity {
         };
 
         setListAdapter(mAdapter);
-        updateWorkspaceTabsUI();
+        updateNavigationAndTitle();
     }
 
     @Override
@@ -540,7 +489,7 @@ public class NotesList extends ListActivity {
         super.onResume();
         refreshCategoryFilterBar();
         performQuery(mCurrentFilter);
-        updateInsights();
+        updateNavigationAndTitle();
     }
 
     @Override
@@ -561,40 +510,92 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * Toggles between expanding and collapsing the Heatmap and Insights panel.
+     * Opens the ColorOS-inspired Notebook Hub directory dialog.
      */
-    private void toggleInsightsPanel() {
-        if (mInsightsContainer == null) return;
-        boolean isVisible = (mInsightsContainer.getVisibility() == View.VISIBLE);
-        mInsightsContainer.setVisibility(isVisible ? View.GONE : View.VISIBLE);
-        if (mTextInsightsArrow != null) {
-            mTextInsightsArrow.setText(isVisible
-                    ? R.string.insights_arrow_down
-                    : R.string.insights_arrow_up);
-        }
-        if (!isVisible) {
-            updateInsights();
-        }
+    void openNotebookHub() {
+        NotebookHubDialog.show(this, mCurrentWorkspace, mCurrentCategory,
+                new NotebookHubDialog.OnNotebookSelectedListener() {
+                    @Override
+                    public void onSelectAllNotes() {
+                        mCurrentCategory = null;
+                        if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
+                            switchWorkspace(WORKSPACE_ACTIVE);
+                        } else {
+                            refreshCategoryFilterBar();
+                            updateNavigationAndTitle();
+                            performQuery(mCurrentFilter);
+                        }
+                    }
+
+                    @Override
+                    public void onSelectNotebook(String categoryName) {
+                        mCurrentCategory = categoryName;
+                        if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
+                            switchWorkspace(WORKSPACE_ACTIVE);
+                        } else {
+                            refreshCategoryFilterBar();
+                            updateNavigationAndTitle();
+                            performQuery(mCurrentFilter);
+                        }
+                    }
+
+                    @Override
+                    public void onSelectWorkspace(int workspace) {
+                        switchWorkspace(workspace);
+                    }
+
+                    @Override
+                    public void onNotebookCreated(String categoryName) {
+                        mCurrentCategory = categoryName;
+                        if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
+                            switchWorkspace(WORKSPACE_ACTIVE);
+                        } else {
+                            refreshCategoryFilterBar();
+                            updateNavigationAndTitle();
+                            performQuery(mCurrentFilter);
+                        }
+                    }
+                });
     }
 
     /**
-     * Computes statistics and feeds the contribution heatmap.
+     * Opens the secondary-menu Insights & 16x7 Contribution Heatmap dialog.
      */
+    void openInsightsDialog() {
+        InsightsHeatmapDialog.show(this, mHeatmapDayStartMs,
+                new InsightsHeatmapDialog.OnInsightsActionListener() {
+                    @Override
+                    public void onApplyDateFilter(long dayStartMs, long dayEndMs, String dateKey, int count) {
+                        applyHeatmapDayFilter(dayStartMs, dayEndMs, dateKey, count);
+                    }
+
+                    @Override
+                    public void onClearDateFilter() {
+                        clearHeatmapDayFilter();
+                    }
+                });
+    }
+
     void updateInsights() {
-        NoteStatsHelper.StatsResult stats = NoteStatsHelper.computeStats(getContentResolver());
+        // Insights are now rendered on-demand inside InsightsHeatmapDialog.
+    }
 
-        if (mStatNotes != null) mStatNotes.setText(String.valueOf(stats.totalNotes));
-        if (mStatChars != null) mStatChars.setText(String.valueOf(stats.totalChars));
-        if (mStatStreak != null) {
-            mStatStreak.setText(getString(R.string.insights_streak_value_format, stats.currentStreak));
+    void applyHeatmapDayFilter(long dayStartMs, long dayEndMs, String dateKey, int count) {
+        mHeatmapDayStartMs = dayStartMs;
+        mHeatmapDayEndMs = dayEndMs;
+        if (mCurrentWorkspace == WORKSPACE_TRASHED) {
+            mCurrentWorkspace = WORKSPACE_ACTIVE;
         }
-        if (mStatTodo != null) {
-            mStatTodo.setText(getString(R.string.insights_todo_rate_format, stats.todoRate));
+        if (mFilterDateBanner != null) {
+            mFilterDateBanner.setVisibility(View.VISIBLE);
         }
-
-        if (mHeatmapView != null) {
-            mHeatmapView.setDayCells(stats.cells);
+        if (mTextFilterDate != null) {
+            mTextFilterDate.setText(String.format(
+                    getString(R.string.insights_filter_active_format), dateKey, count));
         }
+        updateNavigationAndTitle();
+        invalidateOptionsMenu();
+        performQuery(mCurrentFilter);
     }
 
     /**
@@ -605,9 +606,6 @@ public class NotesList extends ListActivity {
         mHeatmapDayEndMs = 0;
         if (mFilterDateBanner != null) {
             mFilterDateBanner.setVisibility(View.GONE);
-        }
-        if (mHeatmapView != null) {
-            mHeatmapView.clearSelectionSilently();
         }
         performQuery(mCurrentFilter);
     }
@@ -623,23 +621,16 @@ public class NotesList extends ListActivity {
         if (mIsBatchMode) {
             exitBatchMode();
         }
-
-        updateWorkspaceTabsUI();
-        updateEmptyState();
-
-        if (mCurrentWorkspace == WORKSPACE_ACTIVE) {
-            setTitle(R.string.title_notes_list);
-            if (mFabAdd != null) mFabAdd.setVisibility(View.VISIBLE);
-            if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.VISIBLE);
-        } else if (mCurrentWorkspace == WORKSPACE_ARCHIVED) {
-            setTitle(R.string.workspace_archived);
-            if (mFabAdd != null) mFabAdd.setVisibility(View.GONE);
-            if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.GONE);
-        } else {
-            setTitle(R.string.workspace_trashed);
-            if (mFabAdd != null) mFabAdd.setVisibility(View.GONE);
-            if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.GONE);
+        if (mCurrentWorkspace == WORKSPACE_TRASHED && mHeatmapDayStartMs > 0) {
+            mHeatmapDayStartMs = 0;
+            mHeatmapDayEndMs = 0;
+            if (mFilterDateBanner != null) {
+                mFilterDateBanner.setVisibility(View.GONE);
+            }
         }
+
+        updateNavigationAndTitle();
+        updateEmptyState();
 
         invalidateOptionsMenu();
         performQuery(mCurrentFilter);
@@ -649,22 +640,44 @@ public class NotesList extends ListActivity {
         return mCurrentWorkspace;
     }
 
-    private void updateWorkspaceTabsUI() {
-        applyTabStyle(mTabActive, mCurrentWorkspace == WORKSPACE_ACTIVE);
-        applyTabStyle(mTabArchived, mCurrentWorkspace == WORKSPACE_ARCHIVED);
-        applyTabStyle(mTabTrashed, mCurrentWorkspace == WORKSPACE_TRASHED);
+    private void updateNavigationAndTitle() {
+        if (mCurrentWorkspace == WORKSPACE_ACTIVE) {
+            if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.VISIBLE);
+            if (mWorkspaceBannerBar != null) mWorkspaceBannerBar.setVisibility(View.GONE);
+            if (mFabAdd != null) mFabAdd.setVisibility(mIsBatchMode ? View.GONE : View.VISIBLE);
+
+            if (mCurrentCategory == null) {
+                setTitle(R.string.title_notes_list);
+            } else if (mCurrentCategory.length() == 0) {
+                setTitle(R.string.filter_category_uncategorized);
+            } else {
+                setTitle(mCurrentCategory);
+            }
+        } else if (mCurrentWorkspace == WORKSPACE_ARCHIVED) {
+            if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.GONE);
+            if (mWorkspaceBannerBar != null) mWorkspaceBannerBar.setVisibility(View.VISIBLE);
+            if (mFabAdd != null) mFabAdd.setVisibility(View.GONE);
+            setTitle(R.string.workspace_archived);
+        } else {
+            if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.GONE);
+            if (mWorkspaceBannerBar != null) mWorkspaceBannerBar.setVisibility(View.VISIBLE);
+            if (mFabAdd != null) mFabAdd.setVisibility(View.GONE);
+            setTitle(R.string.workspace_trashed);
+        }
+        updateWorkspaceBannerTitle();
     }
 
-    private void applyTabStyle(TextView tab, boolean isSelected) {
-        if (tab == null) return;
-        if (isSelected) {
-            tab.setBackgroundResource(R.drawable.bg_category_chip);
-            tab.setTextColor(0xFF2563EB);
-            tab.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        } else {
-            tab.setBackgroundDrawable(null);
-            tab.setTextColor(0xFF64748B);
-            tab.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
+    private void updateWorkspaceBannerTitle() {
+        if (mTextWorkspaceBannerTitle == null) {
+            return;
+        }
+        int count = (mAdapter != null) ? mAdapter.getCount() : 0;
+        if (mCurrentWorkspace == WORKSPACE_ARCHIVED) {
+            mTextWorkspaceBannerTitle.setText(
+                    getString(R.string.workspace_banner_archived, count));
+        } else if (mCurrentWorkspace == WORKSPACE_TRASHED) {
+            mTextWorkspaceBannerTitle.setText(
+                    getString(R.string.workspace_banner_trashed, count));
         }
     }
 
@@ -677,27 +690,7 @@ public class NotesList extends ListActivity {
         }
         mCategoryChipsContainer.removeAllViews();
 
-        List<String> categories = new ArrayList<String>();
-        Cursor catCursor = getContentResolver().query(
-                NotePad.Notes.CONTENT_URI,
-                new String[] { NotePad.Notes.COLUMN_NAME_CATEGORY },
-                "(" + NotePad.Notes.COLUMN_NAME_STATUS + " IS NULL OR "
-                        + NotePad.Notes.COLUMN_NAME_STATUS + " = " + NotePad.Notes.STATUS_ACTIVE + ")",
-                null,
-                NotePad.Notes.COLUMN_NAME_CATEGORY + " ASC"
-        );
-        if (catCursor != null) {
-            try {
-                while (catCursor.moveToNext()) {
-                    String cat = catCursor.getString(0);
-                    if (cat != null && cat.trim().length() > 0 && !categories.contains(cat.trim())) {
-                        categories.add(cat.trim());
-                    }
-                }
-            } finally {
-                catCursor.close();
-            }
-        }
+        List<String> categories = NotebookHubDialog.getMergedNotebooks(this, getContentResolver());
 
         // "All Notes" capsule
         addCategoryChip(getString(R.string.filter_category_all), null);
@@ -757,6 +750,7 @@ public class NotesList extends ListActivity {
     void setCategoryFilter(String category) {
         mCurrentCategory = category;
         refreshCategoryFilterBar();
+        updateNavigationAndTitle();
         performQuery(mCurrentFilter);
     }
 
@@ -848,6 +842,7 @@ public class NotesList extends ListActivity {
         }
 
         updateEmptyState();
+        updateWorkspaceBannerTitle();
         if (mIsBatchMode && mBatchActionBar != null && mAdapter != null) {
             mBatchActionBar.updateSelectionState(mSelectedIds.size(), mAdapter.getCount());
         }
@@ -925,6 +920,7 @@ public class NotesList extends ListActivity {
         if (mAdapter != null) {
             mAdapter.notifyDataSetChanged();
         }
+        invalidateOptionsMenu();
     }
 
     public void exitBatchMode() {
@@ -939,6 +935,7 @@ public class NotesList extends ListActivity {
         if (mAdapter != null) {
             mAdapter.notifyDataSetChanged();
         }
+        invalidateOptionsMenu();
     }
 
     public boolean isBatchMode() {
@@ -1289,17 +1286,48 @@ public class NotesList extends ListActivity {
     public boolean onPrepareOptionsMenu(Menu menu) {
         super.onPrepareOptionsMenu(menu);
 
+        boolean isActive = (mCurrentWorkspace == WORKSPACE_ACTIVE);
+        boolean isArchived = (mCurrentWorkspace == WORKSPACE_ARCHIVED);
+        boolean isTrashed = (mCurrentWorkspace == WORKSPACE_TRASHED);
+        boolean hasItems = (mAdapter != null && mAdapter.getCount() > 0);
+
+        MenuItem insightsItem = menu.findItem(R.id.menu_insights);
+        if (insightsItem != null) {
+            insightsItem.setVisible(isActive || isArchived);
+        }
+
+        MenuItem randomWalkItem = menu.findItem(R.id.menu_random_walk);
+        if (randomWalkItem != null) {
+            randomWalkItem.setVisible(isActive);
+        }
+
+        MenuItem batchItem = menu.findItem(R.id.menu_batch_mode);
+        if (batchItem != null) {
+            batchItem.setVisible(hasItems || mIsBatchMode);
+            batchItem.setTitle(mIsBatchMode ? R.string.menu_exit_batch_mode : R.string.menu_batch_mode);
+        }
+
+        MenuItem sortItem = menu.findItem(R.id.menu_sort);
+        if (sortItem != null) {
+            sortItem.setVisible(isActive || isArchived);
+        }
+
+        MenuItem backupItem = menu.findItem(R.id.menu_backup_restore);
+        if (backupItem != null) {
+            backupItem.setVisible(isActive);
+        }
+
         MenuItem pasteItem = menu.findItem(R.id.menu_paste);
         if (pasteItem != null) {
             ClipboardManager clipboard = (ClipboardManager)
                     getSystemService(Context.CLIPBOARD_SERVICE);
-            pasteItem.setVisible(clipboard.hasPrimaryClip());
+            pasteItem.setVisible(isActive && clipboard != null && clipboard.hasPrimaryClip());
         }
 
         MenuItem emptyTrashItem = menu.findItem(R.id.menu_empty_trash);
         if (emptyTrashItem != null) {
-            emptyTrashItem.setVisible(mCurrentWorkspace == WORKSPACE_TRASHED
-                    && mAdapter != null && mAdapter.getCount() > 0);
+            emptyTrashItem.setVisible(isTrashed);
+            emptyTrashItem.setEnabled(hasItems);
         }
 
         return true;
@@ -1308,10 +1336,8 @@ public class NotesList extends ListActivity {
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
-        if (id == R.id.menu_add) {
-            Intent insertIntent = new Intent(Intent.ACTION_INSERT, getIntent().getData());
-            insertIntent.setClass(this, NoteEditor.class);
-            startActivity(insertIntent);
+        if (id == R.id.menu_insights) {
+            openInsightsDialog();
             return true;
         } else if (id == R.id.menu_paste) {
             Intent pasteIntent = new Intent(Intent.ACTION_PASTE, getIntent().getData());
@@ -1327,18 +1353,6 @@ public class NotesList extends ListActivity {
             } else {
                 enterBatchMode(-1);
             }
-            return true;
-        } else if (id == R.id.menu_category_filter) {
-            showCategoryFilterDialog();
-            return true;
-        } else if (id == R.id.menu_workspace_active) {
-            switchWorkspace(WORKSPACE_ACTIVE);
-            return true;
-        } else if (id == R.id.menu_workspace_archived) {
-            switchWorkspace(WORKSPACE_ARCHIVED);
-            return true;
-        } else if (id == R.id.menu_workspace_trashed) {
-            switchWorkspace(WORKSPACE_TRASHED);
             return true;
         } else if (id == R.id.menu_empty_trash) {
             emptyTrash();
@@ -1387,9 +1401,12 @@ public class NotesList extends ListActivity {
 
         menu.setHeaderTitle(cursor.getString(COLUMN_INDEX_TITLE));
 
+        MenuItem openItem = menu.findItem(R.id.context_open);
         MenuItem pinItem = menu.findItem(R.id.context_pin);
         MenuItem archiveItem = menu.findItem(R.id.context_archive);
         MenuItem restoreItem = menu.findItem(R.id.context_restore);
+        MenuItem shareItem = menu.findItem(R.id.context_share);
+        MenuItem copyItem = menu.findItem(R.id.context_copy);
         MenuItem deleteItem = menu.findItem(R.id.context_delete);
 
         boolean isPinned = !cursor.isNull(COLUMN_INDEX_IS_PINNED) && cursor.getInt(COLUMN_INDEX_IS_PINNED) != 0;
@@ -1399,45 +1416,44 @@ public class NotesList extends ListActivity {
         }
 
         if (mCurrentWorkspace == WORKSPACE_ACTIVE) {
+            if (openItem != null) openItem.setTitle(R.string.menu_open);
             if (archiveItem != null) {
                 archiveItem.setTitle(R.string.menu_archive);
                 archiveItem.setVisible(true);
             }
-            if (restoreItem != null) {
-                restoreItem.setVisible(false);
-            }
-            if (deleteItem != null) {
-                deleteItem.setTitle(R.string.menu_trash);
-            }
+            if (restoreItem != null) restoreItem.setVisible(false);
+            if (shareItem != null) shareItem.setVisible(true);
+            if (copyItem != null) copyItem.setVisible(true);
+            if (deleteItem != null) deleteItem.setTitle(R.string.menu_trash);
         } else if (mCurrentWorkspace == WORKSPACE_ARCHIVED) {
+            if (openItem != null) openItem.setTitle(R.string.menu_open);
             if (archiveItem != null) {
                 archiveItem.setTitle(R.string.menu_unarchive);
                 archiveItem.setVisible(true);
             }
-            if (restoreItem != null) {
-                restoreItem.setVisible(false);
-            }
-            if (deleteItem != null) {
-                deleteItem.setTitle(R.string.menu_trash);
-            }
+            if (restoreItem != null) restoreItem.setVisible(false);
+            if (shareItem != null) shareItem.setVisible(true);
+            if (copyItem != null) copyItem.setVisible(true);
+            if (deleteItem != null) deleteItem.setTitle(R.string.menu_trash);
         } else { // WORKSPACE_TRASHED
-            if (archiveItem != null) {
-                archiveItem.setVisible(false);
-            }
+            if (openItem != null) openItem.setTitle(R.string.menu_view_content);
+            if (archiveItem != null) archiveItem.setVisible(false);
             if (restoreItem != null) {
                 restoreItem.setTitle(R.string.menu_restore);
                 restoreItem.setVisible(true);
             }
-            if (deleteItem != null) {
-                deleteItem.setTitle(R.string.menu_delete);
-            }
+            if (shareItem != null) shareItem.setVisible(false);
+            if (copyItem != null) copyItem.setVisible(false);
+            if (deleteItem != null) deleteItem.setTitle(R.string.menu_delete_permanent);
         }
 
-        Intent intent = new Intent(null, Uri.withAppendedPath(getIntent().getData(),
-                Integer.toString((int) info.id)));
-        intent.addCategory(Intent.CATEGORY_ALTERNATIVE);
-        menu.addIntentOptions(Menu.CATEGORY_ALTERNATIVE, 0, 0,
-                new ComponentName(this, NotesList.class), null, intent, 0, null);
+        if (mCurrentWorkspace != WORKSPACE_TRASHED) {
+            Intent intent = new Intent(null, Uri.withAppendedPath(getIntent().getData(),
+                    Integer.toString((int) info.id)));
+            intent.addCategory(Intent.CATEGORY_ALTERNATIVE);
+            menu.addIntentOptions(Menu.CATEGORY_ALTERNATIVE, 0, 0,
+                    new ComponentName(this, NotesList.class), null, intent, 0, null);
+        }
     }
 
     @Override
@@ -1558,53 +1574,6 @@ public class NotesList extends ListActivity {
                         }
                     }
                 })
-                .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
-    }
-
-    private void showCategoryFilterDialog() {
-        List<String> categories = new ArrayList<String>();
-        Cursor catCursor = getContentResolver().query(
-                NotePad.Notes.CONTENT_URI,
-                new String[] { NotePad.Notes.COLUMN_NAME_CATEGORY },
-                "(" + NotePad.Notes.COLUMN_NAME_STATUS + " IS NULL OR "
-                        + NotePad.Notes.COLUMN_NAME_STATUS + " = " + NotePad.Notes.STATUS_ACTIVE + ")",
-                null,
-                NotePad.Notes.COLUMN_NAME_CATEGORY + " ASC"
-        );
-        if (catCursor != null) {
-            try {
-                while (catCursor.moveToNext()) {
-                    String cat = catCursor.getString(0);
-                    if (cat != null && cat.trim().length() > 0 && !categories.contains(cat.trim())) {
-                        categories.add(cat.trim());
-                    }
-                }
-            } finally {
-                catCursor.close();
-            }
-        }
-
-        final List<String> dialogItems = new ArrayList<String>();
-        dialogItems.add(getString(R.string.filter_category_all));
-        dialogItems.add(getString(R.string.filter_category_uncategorized));
-        dialogItems.addAll(categories);
-
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.filter_category_title)
-                .setItems(dialogItems.toArray(new String[dialogItems.size()]),
-                        new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                if (which == 0) {
-                                    setCategoryFilter(null);
-                                } else if (which == 1) {
-                                    setCategoryFilter("");
-                                } else {
-                                    setCategoryFilter(dialogItems.get(which));
-                                }
-                            }
-                        })
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
                 .show();
     }

@@ -16,7 +16,7 @@
 
 <resources>
     <string name="app_name">NotePad</string>
-    <string name="live_folder_name">便签</string>
+    <string name="live_folder_name">笔记</string>
 
     <string name="title_edit_title">编辑标题:</string>
     <string name="title_create">新建笔记</string>
@@ -25,11 +25,13 @@
 
     <string name="menu_add">新建笔记</string>
     <string name="menu_save">保存</string>
-    <string name="menu_delete">删除</string>
+    <string name="menu_delete">彻底删除</string>
+    <string name="menu_delete_permanent">彻底删除</string>
     <string name="menu_open">打开</string>
+    <string name="menu_view_content">查看内容</string>
     <string name="menu_revert">撤销更改</string>
     <string name="menu_copy">复制</string>
-    <string name="menu_paste">粘贴</string>
+    <string name="menu_paste">粘贴为笔记</string>
     <string name="menu_search">搜索</string>
     <string name="search_hint">搜索标题或正文…</string>
     <string name="empty_note_content">暂无正文内容</string>
@@ -52,7 +54,7 @@
     <string name="empty_notes_title">还没有笔记</string>
     <string name="empty_notes_subtitle">点击右下角 + 创建第一条笔记</string>
     <string name="empty_search_title">未找到匹配的笔记</string>
-    <string name="empty_search_subtitle">请尝试其他搜索词或切换上方分类胶囊</string>
+    <string name="empty_search_subtitle">请尝试其他搜索词或切换笔记本分类</string>
 
     <!-- Card and FAB action strings -->
     <string name="action_edit">编辑</string>
@@ -68,39 +70,39 @@
     <string name="note_unpinned">已取消置顶</string>
 
     <!-- Delete confirmation dialog strings -->
-    <string name="dialog_delete_title">删除笔记</string>
-    <string name="dialog_delete_message">确定要删除这条笔记吗？</string>
-    <string name="dialog_delete_confirm">删除</string>
+    <string name="dialog_delete_title">彻底删除笔记</string>
+    <string name="dialog_delete_message">确定要彻底删除这条笔记吗？此操作无法撤销。</string>
+    <string name="dialog_delete_confirm">彻底删除</string>
     <string name="dialog_delete_cancel">取消</string>
-    <string name="note_deleted">笔记已删除</string>
+    <string name="note_deleted">笔记已彻底删除</string>
 
     <!-- Sort menu strings -->
     <string name="menu_sort">排序方式</string>
     <string name="menu_sort_modified">按修改时间</string>
     <string name="menu_sort_created">按创建时间</string>
     <string name="menu_sort_title">按标题 (A–Z)</string>
-    <string name="menu_sort_color">按色卡颜色</string>
+    <string name="menu_sort_color">按卡片配色</string>
 
     <!-- Editor inline title, metadata, and todo strings -->
     <string name="hint_note_title">输入标题…</string>
     <string name="note_meta_format">%1$s · %2$d 字</string>
-    <string name="todo_chip_label">☑ 待办</string>
+    <string name="todo_chip_label">☐ 待办</string>
     <string name="todo_badge_format">☑ %1$d/%2$d</string>
 
     <!-- Category strings -->
     <string name="category_add_chip">+ 添加分类</string>
     <string name="menu_category">分类</string>
-    <string name="dialog_category_title">设置笔记分类</string>
-    <string name="dialog_category_hint">自由输入分类名称（留空即无分类）</string>
+    <string name="dialog_category_title">设置笔记本分类</string>
+    <string name="dialog_category_hint">输入笔记本分类名称（留空即未分类）</string>
     <string name="dialog_category_clear">清除分类</string>
-    <string name="dialog_category_existing">点选已有分类快速应用：</string>
-    <string name="filter_category_title">按分类筛选</string>
+    <string name="dialog_category_existing">点选已有笔记本快速应用：</string>
+    <string name="filter_category_title">按笔记本筛选</string>
     <string name="filter_category_all">全部笔记</string>
     <string name="filter_category_uncategorized">未分类</string>
-    <string name="no_custom_categories">暂无自定义分类，可在编辑笔记时自由添加</string>
+    <string name="no_custom_categories">暂无自定义笔记本，可在编辑笔记或笔记本面板中新建</string>
 
     <!-- Eye-care paper & card background options -->
-    <string name="menu_bg_color">便签色卡</string>
+    <string name="menu_bg_color">卡片配色</string>
     <string name="color_white">纯净白</string>
     <string name="color_warm">暖阳黄</string>
     <string name="color_green">护眼绿</string>
@@ -119,39 +121,60 @@
     <string name="backup_copied_toast">已将 %1$d 条笔记的备份数据复制到剪贴板</string>
     <string name="backup_empty_error">当前没有可备份的笔记</string>
 
-    <!-- Workspace switcher & Knowledge Lifecycle strings -->
-    <string name="workspace_active">便签</string>
-    <string name="workspace_archived">归档库</string>
-    <string name="workspace_trashed">回收站</string>
-    <string name="menu_workspace">切换空间</string>
+    <!-- Notebook Hub & Knowledge Lifecycle strings -->
+    <string name="workspace_active">笔记</string>
+    <string name="workspace_archived">已归档</string>
+    <string name="workspace_trashed">最近删除</string>
+    <string name="workspace_banner_archived">📦 已归档 · %1$d 篇</string>
+    <string name="workspace_banner_trashed">🗑️ 最近删除 · %1$d 篇</string>
+    <string name="workspace_back_to_all">返回全部笔记</string>
+
+    <string name="notebook_hub_title">笔记本</string>
+    <string name="notebook_hub_desc">打开笔记本目录</string>
+    <string name="notebook_hub_all">全部笔记</string>
+    <string name="notebook_hub_my_notebooks">我的笔记本</string>
+    <string name="notebook_hub_new">新建</string>
+    <string name="notebook_hub_new_btn">+ 新建</string>
+    <string name="notebook_hub_count_format">%1$d  ›</string>
+    <string name="notebook_hub_uncategorized">默认笔记本（未分类）</string>
+    <string name="notebook_hub_archived">已归档</string>
+    <string name="notebook_hub_trashed">最近删除</string>
+    <string name="notebook_hub_no_custom">暂无自定义笔记本，点击右上角「新建」创建</string>
+    <string name="notebook_new_dialog_title">新建笔记本</string>
+    <string name="notebook_new_dialog_hint">输入笔记本名称</string>
+    <string name="notebook_new_empty_error">请输入笔记本名称</string>
+    <string name="notebook_new_exists_toast">已切换到笔记本“%1$s”</string>
+    <string name="notebook_new_created_toast">已新建并切换到“%1$s”</string>
+
+    <string name="menu_insights">📊 数据统计与热力图</string>
     <string name="menu_random_walk">🎲 随机漫步</string>
     <string name="menu_batch_mode">☑ 批量管理</string>
-    <string name="menu_archive">移入归档</string>
-    <string name="menu_unarchive">恢复便签</string>
-    <string name="menu_trash">移入回收站</string>
-    <string name="menu_restore">恢复便签</string>
-    <string name="menu_empty_trash">清空回收站</string>
-    <string name="dialog_empty_trash_title">清空回收站</string>
-    <string name="dialog_empty_trash_message">确定要彻底清空回收站中的全部笔记吗？此操作无法撤销。</string>
+    <string name="menu_exit_batch_mode">退出批量管理</string>
+    <string name="menu_archive">归档笔记</string>
+    <string name="menu_unarchive">移出归档</string>
+    <string name="menu_trash">删除笔记</string>
+    <string name="menu_restore">恢复笔记</string>
+    <string name="menu_restore_note">恢复笔记</string>
+    <string name="menu_empty_trash">清空最近删除</string>
+    <string name="dialog_empty_trash_title">清空最近删除</string>
+    <string name="dialog_empty_trash_message">确定要彻底清空“最近删除”中的全部笔记吗？此操作无法撤销。</string>
     <string name="dialog_empty_trash_confirm">彻底清空</string>
-    <string name="dialog_trash_title">移入回收站</string>
-    <string name="dialog_trash_message">确定要将该笔记移入回收站吗？</string>
-    <string name="dialog_trash_confirm">移入回收站</string>
-    <string name="trash_emptied">回收站已清空</string>
-    <string name="note_archived">已移入归档库</string>
-    <string name="note_unarchived">已恢复到活跃便签</string>
-    <string name="note_trashed">已移入回收站</string>
+    <string name="dialog_trash_title">删除笔记</string>
+    <string name="dialog_trash_message">确定要将这条笔记移至“最近删除”吗？</string>
+    <string name="dialog_trash_confirm">删除</string>
+    <string name="trash_emptied">已清空最近删除</string>
+    <string name="note_archived">已归档笔记</string>
+    <string name="note_unarchived">已移出归档</string>
+    <string name="note_trashed">已移至“最近删除”</string>
     <string name="note_restored">已恢复笔记</string>
-    <string name="batch_archived_format">已成功归档 %1$d 条笔记</string>
-    <string name="batch_trashed_format">已将 %1$d 条笔记移入回收站</string>
+    <string name="batch_archived_format">已归档 %1$d 条笔记</string>
+    <string name="batch_trashed_format">已将 %1$d 条笔记移至“最近删除”</string>
     <string name="batch_restored_format">已恢复 %1$d 条笔记</string>
     <string name="batch_deleted_format">已彻底删除 %1$d 条笔记</string>
-    <string name="batch_color_format">已更新 %1$d 条笔记的背景色</string>
+    <string name="batch_color_format">已更新 %1$d 条笔记的卡片配色</string>
 
     <!-- Insights & Heatmap strings -->
-    <string name="insights_panel_title">📊 记录热力图与数据洞察</string>
-    <string name="insights_arrow_down">▾</string>
-    <string name="insights_arrow_up">▴</string>
+    <string name="insights_dialog_title">📊 数据统计与记录热力图</string>
     <string name="insights_default_zero">0</string>
     <string name="insights_default_streak">0天</string>
     <string name="insights_default_rate">0%</string>
@@ -159,25 +182,28 @@
     <string name="insights_todo_rate_format">%1$d%%</string>
     <string name="insights_heatmap_low">低</string>
     <string name="insights_heatmap_high">高</string>
-    <string name="insights_toggle_expand">展开热力图看板 ▾</string>
-    <string name="insights_toggle_collapse">收起热力图看板 ▴</string>
-    <string name="insights_notes_count">累计记录</string>
-    <string name="insights_char_count">累计总字数</string>
-    <string name="insights_streak_days">连续打卡</string>
+    <string name="insights_notes_count">累计笔记</string>
+    <string name="insights_char_count">累计字数</string>
+    <string name="insights_streak_days">连续记录</string>
     <string name="insights_todo_rate">待办完成率</string>
-    <string name="insights_filter_active_format">当前筛选: %1$s (%2$d 篇)</string>
+    <string name="insights_filter_active_format">📅 日期筛选：%1$s (%2$d 篇)</string>
     <string name="insights_clear_filter">清除筛选 ✕</string>
+    <string name="insights_selected_day_format">%1$s · 共 %2$d 条记录</string>
+    <string name="insights_selected_day_hint">点按热力图中的任意日期格查看记录详情</string>
+    <string name="insights_filter_this_day">筛选当天笔记</string>
+    <string name="insights_clear_this_day">取消当天筛选</string>
+    <string name="insights_close">关闭</string>
 
     <!-- Long Image Share & Quick Bar strings -->
-    <string name="menu_share_image">🖼️ 生成长图便签</string>
-    <string name="share_dialog_image">🖼️ 分享排版长图 (杂志级便签卡)</string>
-    <string name="share_dialog_text">📝 分享纯文本便签</string>
+    <string name="menu_share_image">🖼️ 生成长图分享</string>
+    <string name="share_dialog_image">🖼️ 分享排版长图 (杂志级笔记卡)</string>
+    <string name="share_dialog_text">📝 分享纯文本笔记</string>
     <string name="share_dialog_copy">📋 复制完整文本到剪贴板</string>
-    <string name="share_image_chooser_title">分享便签长图</string>
-    <string name="share_image_subject_default">便签分享</string>
+    <string name="share_image_chooser_title">分享笔记长图</string>
+    <string name="share_image_subject_default">笔记分享</string>
     <string name="share_image_fallback_toast">生成长图失败，自动回退到文本分享</string>
-    <string name="share_copied_toast">已复制便签内容到剪贴板</string>
-    <string name="card_brand_header">NOTEPAD · 知识便签</string>
+    <string name="share_copied_toast">已复制笔记内容到剪贴板</string>
+    <string name="card_brand_header">NOTEPAD · 知识笔记</string>
     <string name="card_footer_format">NotePad  ·  %1$d 字</string>
     <string name="card_footer_truncated_suffix">  (已截断显示)</string>
     <string name="quick_insert_todo">☐ 待办</string>
@@ -191,9 +217,9 @@
     <string name="batch_select_all">全选</string>
     <string name="batch_deselect_all">全不选</string>
     <string name="batch_action_archive">归档</string>
-    <string name="batch_action_color">色卡</string>
-    <string name="batch_action_trash_short">回收站</string>
-    <string name="batch_action_restore_long">还原笔记</string>
+    <string name="batch_action_color">配色</string>
+    <string name="batch_action_trash_short">删除</string>
+    <string name="batch_action_restore_long">恢复笔记</string>
     <string name="batch_action_delete_permanent">彻底删除</string>
     <string name="batch_action_close">✕</string>
     <string name="batch_select_none_toast">请先勾选笔记</string>
@@ -204,15 +230,15 @@
     <string name="random_walk_days_ago_format">%1$d 天前</string>
     <string name="random_walk_meta_format">🎲 %1$s  ·  %2$s</string>
     <string name="random_walk_tag_format"># %1$s</string>
-    <string name="random_walk_edit">✏️ 编辑便签</string>
+    <string name="random_walk_edit">✏️ 编辑笔记</string>
     <string name="random_walk_next">🎲 换一篇</string>
     <string name="random_walk_close">关闭</string>
 
     <!-- Empty state variations -->
-    <string name="empty_archived_title">归档库为空</string>
+    <string name="empty_archived_title">暂无已归档笔记</string>
     <string name="empty_archived_subtitle">沉淀有价值但暂不需要关注的笔记</string>
-    <string name="empty_trashed_title">回收站为空</string>
-    <string name="empty_trashed_subtitle">误删的笔记将在这里安全保留</string>
+    <string name="empty_trashed_title">最近删除为空</string>
+    <string name="empty_trashed_subtitle">删除的笔记将在这里保留，可随时恢复</string>
     <string name="empty_heatmap_day_subtitle">所选日期格暂无记录</string>
     <string name="restore_file_not_found">未找到本地备份文件，请先执行备份</string>
     <string name="backup_copied_plain_toast">备份数据已复制到剪贴板</string>

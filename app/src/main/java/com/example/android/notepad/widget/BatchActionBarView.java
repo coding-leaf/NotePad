@@ -185,7 +185,7 @@ public class BatchActionBarView extends LinearLayout {
     public void setWorkspaceMode(int workspaceMode) {
         if (workspaceMode == 1) { // Archived
             mBtnArchive.setText(R.string.menu_unarchive);
-            mBtnDelete.setText(R.string.menu_trash);
+            mBtnDelete.setText(R.string.batch_action_trash_short);
             mBtnColor.setVisibility(VISIBLE);
         } else if (workspaceMode == 2) { // Trashed
             mBtnArchive.setText(R.string.batch_action_restore_long);

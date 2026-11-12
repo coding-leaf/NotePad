@@ -76,6 +76,7 @@ public class HeatmapView extends View {
     private float mCellSpacing = 0f;
     private float mCornerRadius = 0f;
     private float mLeftLabelWidth = 0f;
+    private float mRightStrokeBuffer = 0f;
     private float mTopOffset = 0f;
 
     private float mTouchDownX = 0f;
@@ -103,6 +104,7 @@ public class HeatmapView extends View {
         mCellSpacing = 3f * mDensity;
         mCornerRadius = 2f * mDensity;
         mLeftLabelWidth = 18f * mDensity;
+        mRightStrokeBuffer = 4f * mDensity;
         mTopOffset = 4f * mDensity;
 
         mSelectionStrokePaint.setStyle(Paint.Style.STROKE);
@@ -145,6 +147,13 @@ public class HeatmapView extends View {
         }
     }
 
+    public void setSelectedCellIndexSilently(int index) {
+        if (mCells != null && index >= 0 && index < mCells.length) {
+            mSelectedCellIndex = index;
+            invalidate();
+        }
+    }
+
     public int getSelectedCellIndex() {
         return mSelectedCellIndex;
     }
@@ -164,9 +173,9 @@ public class HeatmapView extends View {
         }
 
         int paddingH = getPaddingLeft() + getPaddingRight();
-        float availableWidth = width - paddingH - mLeftLabelWidth;
+        float availableWidth = width - paddingH - mLeftLabelWidth - mRightStrokeBuffer;
         // 16 columns and 15 gaps
-        mCellSize = Math.max(8f * mDensity, (availableWidth - (COLS - 1) * mCellSpacing) / COLS);
+        mCellSize = Math.max(6f * mDensity, (availableWidth - (COLS - 1) * mCellSpacing) / COLS);
 
         // 7 rows + legend row
         float gridHeight = mTopOffset + (ROWS * mCellSize) + ((ROWS - 1) * mCellSpacing);
@@ -221,12 +230,14 @@ public class HeatmapView extends View {
 
         // Draw legend at bottom
         float legendY = startY + (ROWS * (mCellSize + mCellSpacing)) + 14f * mDensity;
-        float legendRight = getWidth() - getPaddingRight();
+        float legendRight = getWidth() - getPaddingRight() - mRightStrokeBuffer;
+        float highLabelWidth = mLegendTextPaint.measureText(mLegendHigh);
+        float lowLabelWidth = mLegendTextPaint.measureText(mLegendLow);
 
         // Draw "More" label
-        canvas.drawText(mLegendHigh, legendRight - 12f * mDensity, legendY, mLegendTextPaint);
+        canvas.drawText(mLegendHigh, legendRight - highLabelWidth, legendY, mLegendTextPaint);
 
-        float currentLegendX = legendRight - 20f * mDensity;
+        float currentLegendX = legendRight - highLabelWidth - (4f * mDensity);
         for (int lvl = EMERALD_PALETTE.length - 1; lvl >= 0; lvl--) {
             currentLegendX -= (mCellSize * 0.85f + 3f * mDensity);
             mCellRect.set(currentLegendX, legendY - mCellSize * 0.7f,
@@ -236,7 +247,7 @@ public class HeatmapView extends View {
         }
 
         // Draw "Less" label
-        canvas.drawText(mLegendLow, currentLegendX - 16f * mDensity, legendY, mLegendTextPaint);
+        canvas.drawText(mLegendLow, currentLegendX - lowLabelWidth - (4f * mDensity), legendY, mLegendTextPaint);
     }
 
     @Override
