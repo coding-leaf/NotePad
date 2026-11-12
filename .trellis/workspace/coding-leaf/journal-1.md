@@ -120,3 +120,26 @@ Upgraded NotePad into a complete task & study/work organizer product with Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 6: Implement Schema v5 Lifecycle, Native Heatmap, Batch Dock & Long-Image Share
+<!-- trellis-session: v=2 fp=6b16cf2244897216 -->
+
+**Date**: 2026-11-12
+**Task**: Implement Schema v5 Lifecycle, Native Heatmap, Batch Dock & Long-Image Share
+**Branch**: `main`
+
+### Summary
+
+Completed Schema v5 lifecycle state machine, modularization (data/util/widget), native Canvas HeatmapView, Memora batch dock, flomo Random Walk, Smartisan long-image sharing via openFile, quality review fixes, and architecture documentation.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8864f54` | feat(lifecycle): add schema v5 lifecycle spaces, canvas heatmap, batch dock, random walk, and long-image share |
+| `094122f` | docs(arch,spec): add system architecture design doc and update README & backend specs for schema v5 |
+
+### Status
+
+[OK] **Completed**

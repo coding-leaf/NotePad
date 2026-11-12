@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 5
-- **Last Active**: 2026-11-09
+- **Total Sessions**: 6
+- **Last Active**: 2026-11-12
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~122 | Active |
+| `journal-1.md` | ~145 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 6 | 2026-11-12 | Implement Schema v5 Lifecycle, Native Heatmap, Batch Dock & Long-Image Share | `8864f54`, `094122f` | `main` |
 | 5 | 2026-11-09 | Organizer Workflow and Product Upgrade (Schema v4, Pinned Notes, Color Cards, Todo Checklist, JSON Backup) | `d16503b`, `a58e219` | `main` |
 | 4 | 2026-11-06 | UI Polish, Custom Category Filter, and Search Highlighting | `95ea8e9` | `main` |
 | 3 | 2026-11-05 | Modern UI & UX Upgrade: Material Theme, FAB, Card Right-Side Actions, Inline Title Editor & Paper Themes | `3c81838`, `2953f86`, `ca539fa` | `main` |
