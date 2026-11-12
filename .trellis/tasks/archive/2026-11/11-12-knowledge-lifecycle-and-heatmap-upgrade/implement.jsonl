@@ -1,0 +1,8 @@
+{"file":".trellis/spec/backend/index.md","reason":"Pure Android Platform SDK (API 11-23) baseline and pre-development checklist"}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"Schema v5 migration protocol, sNotesProjectionMap, and ContentProvider CRUD/openFile rules"}
+{"file":".trellis/spec/backend/directory-structure.md","reason":"Package organization, resource naming conventions, and Activity responsibilities"}
+{"file":".trellis/spec/backend/error-handling.md","reason":"Null cursor guards, OOM/IO fallback handling, and user error reporting"}
+{"file":".trellis/spec/backend/logging-guidelines.md","reason":"TAG <= 23 chars convention, exception stack trace logging, and no-logging in onDraw()"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Zero external dependencies, string externalization, ListView focusability invariant, and test rules"}
+{"file":".trellis/tasks/11-12-knowledge-lifecycle-and-heatmap-upgrade/research/codebase-seams-and-schema-v5.md","reason":"Exact file:line seam map, forwarding method compatibility matrix, and Schema v5 migration details"}
+{"file":".trellis/tasks/11-12-knowledge-lifecycle-and-heatmap-upgrade/research/native-canvas-heatmap-and-long-image.md","reason":"Native Canvas HeatmapView, StaticLayout NoteCardRenderer, OOM guards, and zero-dependency openFile image sharing"}
