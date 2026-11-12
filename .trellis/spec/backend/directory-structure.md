@@ -25,12 +25,25 @@ NotePad/
 │       └── main/
 │           ├── AndroidManifest.xml              # Application manifest, provider authority, intent filters
 │           ├── java/com/example/android/notepad/
-│           │   ├── NotePad.java                 # Public contract (BaseColumns, URIs, columns, MIME types)
-│           │   ├── NotePadProvider.java         # ContentProvider & SQLiteOpenHelper implementation
-│           │   ├── NotesList.java               # Main entry Activity (ListActivity, note list display)
-│           │   ├── NoteEditor.java              # Activity to compose or edit notes (custom lined editor)
-│           │   ├── TitleEditor.java             # Dialog Activity to edit note titles
-│           │   └── NotesLiveFolder.java         # Activity responding to CREATE_LIVE_FOLDER action
+│           │   ├── NotePad.java                 # Public contract (Schema v5 columns, status & color constants, share_image URI)
+            │   ├── NotePadProvider.java         # ContentProvider, SQLiteOpenHelper (v5), PipeDataWriter & openFile(share_image/#)
+            │   ├── NotesList.java               # Launcher Activity (workspace switcher, insights/heatmap host, batch coordinator)
+            │   ├── NoteEditor.java              # Editor Activity (inline title+body, quick-insert bar, LinedEditText inner class)
+            │   ├── TitleEditor.java             # Dialog Activity to edit note titles
+            │   ├── NotesLiveFolder.java         # Activity responding to CREATE_LIVE_FOLDER action
+            │   ├── data/
+            │   │   ├── BackupRestoreHelper.java # Schema v4/v5 JSON export, import & smart deduplication
+            │   │   └── NoteStatsHelper.java     # 112-day calendar bucketing, streak, char & todo aggregation
+            │   ├── util/
+            │   │   ├── CardColorHelper.java     # Rounded card, multi-select highlight & badge tinting
+            │   │   ├── NoteCardRenderer.java    # Offscreen StaticLayout 720px long-image renderer with OOM guard
+            │   │   ├── NoteShareHelper.java     # Plain-text & PNG share chooser helper
+            │   │   ├── SearchHighlightHelper.java # Case-insensitive SpannableString keyword highlighter
+            │   │   └── TodoHelper.java          # ☐/☑ line toggling, tap detection & Enter continuation
+            │   └── widget/
+            │       ├── BatchActionBarView.java  # Bottom floating capsule bar for multi-select batch actions
+            │       ├── HeatmapView.java         # Pure Canvas 16x7 contribution heatmap with day hit-testing
+            │       └── RandomWalkDialog.java    # Random historical note review card dialog
 │           └── res/
 │               ├── drawable/                    # Default resolution drawable assets
 │               ├── drawable-hdpi/               # High-density bitmap drawables

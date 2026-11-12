@@ -33,6 +33,7 @@ public final class NotePad {
         public static final Uri CONTENT_URI = Uri.parse(SCHEME + AUTHORITY + PATH_NOTES);
         public static final Uri CONTENT_ID_URI_BASE = Uri.parse(SCHEME + AUTHORITY + PATH_NOTE_ID);
         public static final Uri CONTENT_ID_URI_PATTERN = Uri.parse(SCHEME + AUTHORITY + PATH_NOTE_ID + "/#");
+        public static final Uri CONTENT_SHARE_IMAGE_URI_BASE = Uri.parse(SCHEME + AUTHORITY + "/share_image/");
 
         public static final String CONTENT_TYPE = "vnd.android.cursor.dir/vnd.google.note";
         public static final String CONTENT_ITEM_TYPE = "vnd.android.cursor.item/vnd.google.note";
@@ -46,6 +47,11 @@ public final class NotePad {
         public static final String COLUMN_NAME_CATEGORY = "category";
         public static final String COLUMN_NAME_COLOR = "color";
         public static final String COLUMN_NAME_IS_PINNED = "is_pinned";
+        public static final String COLUMN_NAME_STATUS = "status";
+
+        public static final int STATUS_ACTIVE = 0;
+        public static final int STATUS_ARCHIVED = 1;
+        public static final int STATUS_TRASHED = 2;
     }
 }
 ```
@@ -79,7 +85,8 @@ static class DatabaseHelper extends SQLiteOpenHelper {
                 + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER,"
                 + NotePad.Notes.COLUMN_NAME_CATEGORY + " TEXT DEFAULT '',"
                 + NotePad.Notes.COLUMN_NAME_COLOR + " INTEGER DEFAULT " + NotePad.Notes.COLOR_DEFAULT_WHITE + ","
-                + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0"
+                + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0,"
+                + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE
                 + ");");
     }
 
@@ -97,16 +104,16 @@ static class DatabaseHelper extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
                     + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0;");
         }
-        if (oldVersion >= 4) {
-            db.execSQL("DROP TABLE IF EXISTS " + NotePad.Notes.TABLE_NAME);
-            onCreate(db);
+        if (oldVersion < 5) {
+            db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                    + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE + ";");
         }
     }
 }
 ```
 
 - **Database Name**: `DATABASE_NAME = "note_pad.db"`.
-- **Database Version**: `DATABASE_VERSION = 4` (migrates v2 -> v3 -> v4 via `ALTER TABLE notes ADD COLUMN ...` for `category`, `color`, and `is_pinned` without data loss).
+- **Database Version**: `DATABASE_VERSION = 5` (migrates v2 -> v3 -> v4 -> v5 incrementally via `ALTER TABLE notes ADD COLUMN ...` for `category`, `color`, `is_pinned`, and `status` without destructive `DROP TABLE`).
 - **Visibility**: Package-private constructor and class visibility so `NotePadProviderTest` can call `getOpenHelperForTest()` in test suites.
 
 ### URI Matching & Projection Maps
@@ -121,6 +128,7 @@ static {
     sUriMatcher.addURI(NotePad.AUTHORITY, "notes", NOTES);
     sUriMatcher.addURI(NotePad.AUTHORITY, "notes/#", NOTE_ID);
     sUriMatcher.addURI(NotePad.AUTHORITY, "live_folders/notes", LIVE_FOLDER_NOTES);
+    sUriMatcher.addURI(NotePad.AUTHORITY, "share_image/#", SHARE_IMAGE);
 
     sNotesProjectionMap = new HashMap<String, String>();
     sNotesProjectionMap.put(NotePad.Notes._ID, NotePad.Notes._ID);
@@ -131,6 +139,7 @@ static {
     sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_CATEGORY, NotePad.Notes.COLUMN_NAME_CATEGORY);
     sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLUMN_NAME_COLOR);
     sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, NotePad.Notes.COLUMN_NAME_IS_PINNED);
+    sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.COLUMN_NAME_STATUS);
 }
 ```
 
@@ -257,6 +266,55 @@ When modifying the database schema (adding columns or altering tables):
    - Update `PROJECTION` arrays and index constants in any Activity reading or writing the new column (`NotesList`, `NoteEditor`, `TitleEditor`).
 5. **Update Test Cases**:
    - Add test coverage in `app/src/androidTest/java/com/example/android/notepad/NotePadProviderTest.java`.
+
+---
+
+## 6. Scenario: Schema v5 Lifecycle Status & Zero-Dependency Image Streaming (`openFile`)
+
+### 1. Scope / Trigger
+- Trigger: Database schema v5 evolution (`status`) and cross-process PNG image sharing without AndroidX `FileProvider`.
+
+### 2. Signatures
+- `NotePadProvider.openFile(Uri uri, String mode) throws FileNotFoundException`
+- `NotePad.Notes.CONTENT_SHARE_IMAGE_URI_BASE = Uri.parse("content://com.google.provider.NotePad/share_image/")`
+- `NotePad.Notes.COLUMN_NAME_STATUS = "status"` (`STATUS_ACTIVE = 0`, `STATUS_ARCHIVED = 1`, `STATUS_TRASHED = 2`)
+
+### 3. Contracts
+- **Provider Query Purity**: `NotePadProvider.query(CONTENT_URI, ...)` MUST NOT inject implicit `WHERE status = 0` filters; workspace status filtering is strictly supplied by UI `selection` arguments so external callers and `NotePadProviderTest` observe raw table semantics.
+- **Image Stream Request**: `content://com.google.provider.NotePad/share_image/<numericId>` with `mode = "r"`, `getType()` returning `"image/png"`.
+- **Image Stream Backing File**: `new File(getContext().getCacheDir(), "shared_note_" + parsedId + ".png")` opened with `ParcelFileDescriptor.MODE_READ_ONLY`.
+
+### 4. Validation & Error Matrix
+- Non-`SHARE_IMAGE` URI in `openFile()` -> `FileNotFoundException("Unknown URI: " + uri)`
+- Write mode (`!"r".equals(mode)`) -> `FileNotFoundException("Read-only access supported for " + uri)`
+- Non-numeric path segment -> `FileNotFoundException("Invalid share image ID")` (prevents path traversal)
+- Missing cached PNG -> `FileNotFoundException("Cached image not found")`
+
+### 5. Good/Base/Bad Cases
+- **Good**: Persist rendered bitmap to `cacheDir/shared_note_42.png`, dispatch `ACTION_SEND` with `ContentUris.withAppendedId(CONTENT_SHARE_IMAGE_URI_BASE, 42)` and `Intent.FLAG_GRANT_READ_URI_PERMISSION`.
+- **Base**: Upgrading from Schema v2/v3/v4 preserves all rows and defaults `status` to `0` (`STATUS_ACTIVE`); JSON v4 backups without `"status"` restore with `optInt("status", STATUS_ACTIVE)`.
+- **Bad**: Using `Uri.fromFile(file)` (crashes with `FileUriExposedException` on API 24+ runtimes) or concatenating unparsed path segments into `new File(cacheDir, ...)`.
+
+### 6. Tests Required
+- `NotePadProviderTest`: Schema v2/v4 -> v5 migration preserving existing rows with `status = 0`; `getType()` == `"image/png"` and `openFile()` round-trip on `share_image/#` plus write-mode rejection.
+
+### 7. Wrong vs Correct
+#### Wrong
+```java
+// Destructive fallback in onUpgrade wipes user data on future schema bumps
+if (oldVersion >= 4) {
+    db.execSQL("DROP TABLE IF EXISTS notes");
+    onCreate(db);
+}
+```
+#### Correct
+```java
+// Additive, non-destructive column migrations across versions
+if (oldVersion < 5) {
+    db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+            + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE + ";");
+}
+```
 
 ---
 

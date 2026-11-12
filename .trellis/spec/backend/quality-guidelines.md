@@ -64,7 +64,13 @@ Preserve the custom MIME types and Intent actions declared in `AndroidManifest.x
 
 ---
 
-### 2.4 Child Button Focusability Inside ListView Items
+### 2.4 Soft-Delete / Status Transitions Before `finish()` in `NoteEditor`
+Because `NoteEditor.onPause()` automatically persists `mCurrentStatus` and editor fields via `updateNote()`, any action in `NoteEditor` that mutates lifecycle status (such as moving a note to Trash via `STATUS_TRASHED` or permanent delete) before calling `finish()` MUST either update `mCurrentStatus` / `mCurrentPinned` in memory or close and null out `mCursor` first. Otherwise, `onPause()` will overwrite the database row back to its stale `STATUS_ACTIVE` value.
+
+### 2.5 Explicit Component Targeting for Internal Activity Intents
+Android Gradle Plugin Lint enforces `UnsafeImplicitIntentLaunch`. When launching internal activities (`NoteEditor`, `TitleEditor`) via `ACTION_EDIT`, `ACTION_INSERT`, or `ACTION_PASTE`, always attach `.setClass(context, NoteEditor.class)` while preserving the Intent action and data URI.
+
+### 2.6 Child Button Focusability Inside ListView Items
 When placing interactive `ImageButton` or `Button` controls inside a `ListView` item layout (such as `@+id/btn_item_pin` in `noteslist_item.xml`), calling `setOnClickListener(...)` on Android API 26+ runtimes implicitly resets the view's focusability, which blocks `ListView.onListItemClick()`. Always explicitly call:
 ```java
 pinButton.setFocusable(false);
