@@ -143,3 +143,26 @@ Completed Schema v5 lifecycle state machine, modularization (data/util/widget), 
 ### Status
 
 [OK] **Completed**
+
+
+## Session 7: Refine UI Information Architecture: Notebook Hub, Secondary Heatmap Dialog & Menu Purification
+<!-- trellis-session: v=2 fp=a32ceae12b497612 -->
+
+**Date**: 2026-11-12
+**Task**: Refine UI Information Architecture: Notebook Hub, Secondary Heatmap Dialog & Menu Purification
+**Branch**: `main`
+
+### Summary
+
+Fixed empty-state viewport scoping, replaced top 3-tab bar with ColorOS-style Notebook Hub directory & unified copywriting, moved Insights & Heatmap into secondary menu dialog, deduplicated and space-isolated menus in NotesList & NoteEditor, and verified 45/45 connected emulator tests.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `18fec2a` | refactor(ui): replace workspace tabs with notebook hub, move heatmap to menu dialog, fix empty overlay and deduplicate menus |
+| `993b195` | docs(arch,spec): sync notebook hub & menu architecture in design doc, README, and backend specs |
+
+### Status
+
+[OK] **Completed**
