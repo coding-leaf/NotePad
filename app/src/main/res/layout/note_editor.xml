@@ -94,6 +94,96 @@
         android:layout_height="1dp"
         android:background="#E2E8F0" />
 
+    <!-- Lightweight editor quick-insert accessory toolbar -->
+    <HorizontalScrollView
+        android:id="@+id/editor_quick_bar"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:background="#F8FAFC"
+        android:paddingLeft="10dp"
+        android:paddingRight="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btn_quick_todo"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:layout_marginRight="6dp"
+                android:background="@drawable/bg_category_chip"
+                android:gravity="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:text="@string/quick_insert_todo"
+                android:textColor="#2563EB"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_quick_tag"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:layout_marginRight="6dp"
+                android:background="@drawable/bg_category_chip"
+                android:gravity="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:text="@string/quick_insert_tag"
+                android:textColor="#475569"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btn_quick_time"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:layout_marginRight="6dp"
+                android:background="@drawable/bg_category_chip"
+                android:gravity="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:text="@string/quick_insert_time"
+                android:textColor="#475569"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btn_quick_divider"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:layout_marginRight="6dp"
+                android:background="@drawable/bg_category_chip"
+                android:gravity="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:text="@string/quick_insert_divider"
+                android:textColor="#475569"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btn_quick_image"
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_category_chip"
+                android:gravity="center"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:text="@string/quick_insert_image"
+                android:textColor="#2563EB"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#E2E8F0" />
+
     <!-- Main note body editor with subtle lined paper effect -->
     <view
         class="com.example.android.notepad.NoteEditor$LinedEditText"

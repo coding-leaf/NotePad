@@ -17,8 +17,10 @@
 package com.example.android.notepad;
 
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.database.Cursor;
+import android.net.Uri;
 import android.test.ActivityInstrumentationTestCase2;
 import android.view.MenuItem;
 import android.view.View;
@@ -504,4 +506,214 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         assertEquals(2, counts[0]);
         assertEquals(3, counts[1]);
     }
+
+    /**
+     * Verifies three-state workspace switching (Active, Archived, Trashed) and lifecycle filtering.
+     */
+    public void testWorkspaceSwitchingAndLifecycleFiltering() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        ContentValues vActive = new ContentValues();
+        vActive.put(NotePad.Notes.COLUMN_NAME_TITLE, "ActiveNote");
+        vActive.put(NotePad.Notes.COLUMN_NAME_NOTE, "Active content");
+        vActive.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vActive);
+
+        ContentValues vArchived = new ContentValues();
+        vArchived.put(NotePad.Notes.COLUMN_NAME_TITLE, "ArchivedNote");
+        vArchived.put(NotePad.Notes.COLUMN_NAME_NOTE, "Archived content");
+        vArchived.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ARCHIVED);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vArchived);
+
+        ContentValues vTrashed = new ContentValues();
+        vTrashed.put(NotePad.Notes.COLUMN_NAME_TITLE, "TrashedNote");
+        vTrashed.put(NotePad.Notes.COLUMN_NAME_NOTE, "Trashed content");
+        vTrashed.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_TRASHED);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vTrashed);
+
+        // 1. In Active workspace (default), only Active note is shown
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_ACTIVE);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getListAdapter().getCount());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.fab_add).getVisibility());
+
+        // 2. In Archived workspace, only Archived note is shown
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_ARCHIVED);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getListAdapter().getCount());
+        assertEquals(View.GONE, activity.findViewById(R.id.fab_add).getVisibility());
+        Cursor c = (Cursor) activity.getListAdapter().getItem(0);
+        assertEquals("ArchivedNote", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+
+        // 3. In Trashed workspace, only Trashed note is shown
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_TRASHED);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getListAdapter().getCount());
+        assertEquals(View.GONE, activity.findViewById(R.id.fab_add).getVisibility());
+        c = (Cursor) activity.getListAdapter().getItem(0);
+        assertEquals("TrashedNote", c.getString(c.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+
+        // 4. Reset to Active workspace
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.switchWorkspace(NotesList.WORKSPACE_ACTIVE);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getListAdapter().getCount());
+    }
+
+    /**
+     * Verifies Memora-inspired multi-select batch mode activation, item toggling, and exit.
+     */
+    public void testBatchModeSelectionAndActionBar() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        ContentValues v1 = new ContentValues();
+        v1.put(NotePad.Notes.COLUMN_NAME_TITLE, "BatchNote1");
+        v1.put(NotePad.Notes.COLUMN_NAME_NOTE, "Batch content 1");
+        Uri uri1 = resolver.insert(NotePad.Notes.CONTENT_URI, v1);
+        final long id1 = ContentUris.parseId(uri1);
+
+        ContentValues v2 = new ContentValues();
+        v2.put(NotePad.Notes.COLUMN_NAME_TITLE, "BatchNote2");
+        v2.put(NotePad.Notes.COLUMN_NAME_NOTE, "Batch content 2");
+        Uri uri2 = resolver.insert(NotePad.Notes.CONTENT_URI, v2);
+        final long id2 = ContentUris.parseId(uri2);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.performQuery(null);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(2, activity.getListAdapter().getCount());
+
+        // Enter batch mode with id1
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.enterBatchMode(id1);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertTrue("Activity must be in batch mode", activity.isBatchMode());
+        assertTrue("id1 must be selected", activity.getSelectedIds().contains(id1));
+        assertEquals(1, activity.getSelectedIds().size());
+
+        // Toggle id2 -> both selected
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.toggleItemSelection(id2);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(2, activity.getSelectedIds().size());
+
+        // Toggle id1 off -> only id2 selected
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.toggleItemSelection(id1);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getSelectedIds().size());
+        assertTrue(activity.getSelectedIds().contains(id2));
+
+        // Exit batch mode
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.exitBatchMode();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertFalse(activity.isBatchMode());
+        assertEquals(0, activity.getSelectedIds().size());
+    }
+
+    /**
+     * Verifies NoteStatsHelper calendar bucketing, streaks, and todo aggregation.
+     */
+    public void testHeatmapStatsCalculation() {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        ContentValues v1 = new ContentValues();
+        v1.put(NotePad.Notes.COLUMN_NAME_TITLE, "StatsTitle");
+        v1.put(NotePad.Notes.COLUMN_NAME_NOTE, "\u2611 Done\n\u2610 Pending");
+        v1.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        resolver.insert(NotePad.Notes.CONTENT_URI, v1);
+
+        com.example.android.notepad.data.NoteStatsHelper.StatsResult stats =
+                com.example.android.notepad.data.NoteStatsHelper.computeStats(resolver);
+
+        assertNotNull(stats);
+        assertEquals(1, stats.totalNotes);
+        assertEquals(1, stats.activeCount);
+        assertEquals(0, stats.archivedCount);
+        assertEquals(0, stats.trashedCount);
+        assertEquals(1, stats.todoChecked);
+        assertEquals(2, stats.todoTotal);
+        assertEquals(50, stats.todoRate);
+        assertEquals(112, stats.cells.length);
+        assertTrue(stats.totalChars > 0);
+        assertEquals(1, stats.currentStreak);
+
+        // Verify Sunday..Saturday weekday row alignment and rightmost column placement for today
+        java.util.Calendar nowCal = java.util.Calendar.getInstance();
+        long fixedNow = nowCal.getTimeInMillis();
+        int expectedTodayRow = nowCal.get(java.util.Calendar.DAY_OF_WEEK) - 1;
+        com.example.android.notepad.data.NoteStatsHelper.DayCell todayCell =
+                stats.cells[com.example.android.notepad.data.NoteStatsHelper.TOTAL_DAYS - 1];
+        assertEquals(15, todayCell.col);
+        assertEquals(expectedTodayRow, todayCell.row);
+        assertEquals(1, todayCell.count);
+
+        // Verify created vs modified on different days credits both calendar days
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+        long threeDaysAgo = fixedNow - (3L * 24L * 60L * 60L * 1000L);
+        ContentValues vMultiDay = new ContentValues();
+        vMultiDay.put(NotePad.Notes.COLUMN_NAME_TITLE, "MultiDayNote");
+        vMultiDay.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        vMultiDay.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, threeDaysAgo);
+        vMultiDay.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, fixedNow);
+        vMultiDay.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vMultiDay);
+
+        com.example.android.notepad.data.NoteStatsHelper.StatsResult multiStats =
+                com.example.android.notepad.data.NoteStatsHelper.computeStats(resolver, fixedNow);
+        assertEquals(1, multiStats.cells[111].count);
+        assertEquals(1, multiStats.cells[108].count);
+        assertEquals(2, multiStats.totalHeatmapEdits);
+    }
 }
+

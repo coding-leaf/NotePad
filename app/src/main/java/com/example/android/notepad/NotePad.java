@@ -79,6 +79,11 @@ public final class NotePad {
         private static final String PATH_LIVE_FOLDER = "/live_folders/notes";
 
         /**
+         * Path part for sharing note card images
+         */
+        private static final String PATH_SHARE_IMAGE = "/share_image/";
+
+        /**
          * The content:// style URL for this table
          */
         public static final Uri CONTENT_URI =  Uri.parse(SCHEME + AUTHORITY + PATH_NOTES);
@@ -96,6 +101,12 @@ public final class NotePad {
          */
         public static final Uri CONTENT_ID_URI_PATTERN
             = Uri.parse(SCHEME + AUTHORITY + PATH_NOTE_ID + "/#");
+
+        /**
+         * The content URI base for note share images (content://com.google.provider.NotePad/share_image/<id>)
+         */
+        public static final Uri CONTENT_SHARE_IMAGE_URI_BASE
+            = Uri.parse(SCHEME + AUTHORITY + PATH_SHARE_IMAGE);
 
         /**
          * The content Uri pattern for a notes listing for live folders
@@ -168,6 +179,22 @@ public final class NotePad {
          * <P>Type: INTEGER</P>
          */
         public static final String COLUMN_NAME_IS_PINNED = "is_pinned";
+
+        /**
+         * Column name for the lifecycle status of the note.
+         * 0 = STATUS_ACTIVE (active / inbox note)
+         * 1 = STATUS_ARCHIVED (archived knowledge note)
+         * 2 = STATUS_TRASHED (recycled note, pending permanent deletion)
+         * <P>Type: INTEGER</P>
+         */
+        public static final String COLUMN_NAME_STATUS = "status";
+
+        /*
+         * Lifecycle Status Constants
+         */
+        public static final int STATUS_ACTIVE = 0;
+        public static final int STATUS_ARCHIVED = 1;
+        public static final int STATUS_TRASHED = 2;
 
         /*
          * Standard Note Paper & Card Color Palette Constants

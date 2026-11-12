@@ -4,6 +4,12 @@
           android:title="@string/menu_open" />
     <item android:id="@+id/context_pin"
           android:title="@string/menu_pin" />
+    <item android:id="@+id/context_archive"
+          android:title="@string/menu_archive" />
+    <item android:id="@+id/context_restore"
+          android:title="@string/menu_restore" />
+    <item android:id="@+id/context_batch"
+          android:title="@string/menu_batch_mode" />
     <item android:id="@+id/context_share"
           android:title="@string/menu_share" />
     <item android:id="@+id/context_copy"

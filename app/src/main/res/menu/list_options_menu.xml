@@ -13,6 +13,35 @@
           android:title="@string/menu_category"
           android:showAsAction="always" />
 
+    <!-- Random Walk serendipitous review -->
+    <item android:id="@+id/menu_random_walk"
+          android:title="@string/menu_random_walk"
+          android:showAsAction="ifRoom" />
+
+    <!-- Batch multi-select mode -->
+    <item android:id="@+id/menu_batch_mode"
+          android:title="@string/menu_batch_mode"
+          android:showAsAction="ifRoom" />
+
+    <!-- Workspace switcher submenu -->
+    <item android:id="@+id/menu_workspace"
+          android:title="@string/menu_workspace"
+          android:showAsAction="never">
+        <menu>
+            <item android:id="@+id/menu_workspace_active"
+                  android:title="@string/workspace_active" />
+            <item android:id="@+id/menu_workspace_archived"
+                  android:title="@string/workspace_archived" />
+            <item android:id="@+id/menu_workspace_trashed"
+                  android:title="@string/workspace_trashed" />
+        </menu>
+    </item>
+
+    <!-- Empty Trash (visible in Trash workspace) -->
+    <item android:id="@+id/menu_empty_trash"
+          android:title="@string/menu_empty_trash"
+          android:showAsAction="never" />
+
     <!-- Sort sub-menu -->
     <item android:id="@+id/menu_sort"
           android:icon="@drawable/ic_action_sort"

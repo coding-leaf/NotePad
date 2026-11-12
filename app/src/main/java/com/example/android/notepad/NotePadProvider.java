@@ -63,7 +63,7 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
     /**
      * The database version
      */
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
 
     /**
      * A projection map used to select columns from the database
@@ -99,6 +99,9 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
     // The incoming URI matches the Live Folder URI pattern
     private static final int LIVE_FOLDER_NOTES = 3;
 
+    // The incoming URI matches the note share image URI pattern
+    private static final int SHARE_IMAGE = 4;
+
     /**
      * A UriMatcher instance
      */
@@ -129,6 +132,10 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
         // Add a pattern that routes URIs terminated with live_folders/notes to a
         // live folder operation
         sUriMatcher.addURI(NotePad.AUTHORITY, "live_folders/notes", LIVE_FOLDER_NOTES);
+
+        // Add a pattern that routes URIs terminated with share_image/<id> to a
+        // share image operation
+        sUriMatcher.addURI(NotePad.AUTHORITY, "share_image/#", SHARE_IMAGE);
 
         /*
          * Creates and initializes a projection map that returns all columns
@@ -170,6 +177,11 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_IS_PINNED,
                 NotePad.Notes.COLUMN_NAME_IS_PINNED);
+
+        // Maps "status" to "status"
+        sNotesProjectionMap.put(
+                NotePad.Notes.COLUMN_NAME_STATUS,
+                NotePad.Notes.COLUMN_NAME_STATUS);
 
         /*
          * Creates an initializes a projection map for handling Live Folders
@@ -214,7 +226,8 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                    + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER,"
                    + NotePad.Notes.COLUMN_NAME_CATEGORY + " TEXT DEFAULT '',"
                    + NotePad.Notes.COLUMN_NAME_COLOR + " INTEGER DEFAULT " + NotePad.Notes.COLOR_DEFAULT_WHITE + ","
-                   + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0"
+                   + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0,"
+                   + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE
                    + ");");
        }
 
@@ -239,10 +252,9 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
                        + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0;");
            }
-           if (oldVersion >= 4) {
-               // Fallback for future incompatible upgrades
-               db.execSQL("DROP TABLE IF EXISTS " + NotePad.Notes.TABLE_NAME);
-               onCreate(db);
+           if (oldVersion < 5) {
+               db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                       + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE + ";");
            }
        }
    }
@@ -370,6 +382,10 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
            // If the pattern is for note IDs, returns the note ID content type.
            case NOTE_ID:
                return NotePad.Notes.CONTENT_ITEM_TYPE;
+
+           // If the pattern is for share image, returns image/png.
+           case SHARE_IMAGE:
+               return "image/png";
 
            // If the URI pattern doesn't match any permitted patterns, throws an exception.
            default:
@@ -580,6 +596,11 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
             values.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 0);
         }
 
+        // If the values map doesn't contain status, sets default active (0).
+        if (values.containsKey(NotePad.Notes.COLUMN_NAME_STATUS) == false) {
+            values.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        }
+
         // Opens the database object in "write" mode.
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
 
@@ -776,6 +797,33 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
         // Returns the number of rows updated.
         return count;
+    }
+
+    /**
+     * Opens a stream for reading a shared note long-image PNG cached in the app cache directory.
+     * Supports read-only mode "r" with strict numeric note ID parsing to prevent directory traversal.
+     */
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        if (sUriMatcher.match(uri) == SHARE_IMAGE) {
+            if (!"r".equals(mode)) {
+                throw new SecurityException("Only read-only mode 'r' is supported for share images");
+            }
+            String noteId = uri.getPathSegments().get(1);
+            long parsedId;
+            try {
+                parsedId = Long.parseLong(noteId);
+            } catch (NumberFormatException e) {
+                throw new FileNotFoundException("Invalid note ID in URI: " + uri);
+            }
+            java.io.File imageFile = new java.io.File(getContext().getCacheDir(),
+                    "shared_note_" + parsedId + ".png");
+            if (imageFile.exists()) {
+                return ParcelFileDescriptor.open(imageFile, ParcelFileDescriptor.MODE_READ_ONLY);
+            }
+            throw new FileNotFoundException("Shared note image not found: " + uri);
+        }
+        return super.openFile(uri, mode);
     }
 
     /**

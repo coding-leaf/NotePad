@@ -24,6 +24,7 @@ import android.database.Cursor;
 import android.test.ActivityInstrumentationTestCase2;
 import android.text.style.StrikethroughSpan;
 import android.view.MenuItem;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
 
@@ -372,5 +373,94 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         } finally {
             cursor.close();
         }
+    }
+
+    /**
+     * Verifies quick-insert toolbar accessory buttons (Tag, Timestamp, Divider).
+     */
+    public void testEditorQuickInsertBar() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnTag = activity.findViewById(R.id.btn_quick_tag);
+        final View btnTime = activity.findViewById(R.id.btn_quick_time);
+        final View btnDivider = activity.findViewById(R.id.btn_quick_divider);
+
+        assertNotNull(btnTag);
+        assertNotNull(btnTime);
+        assertNotNull(btnDivider);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.setText("");
+                btnTag.performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(bodyEdit.getText().toString().contains("#"));
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                btnDivider.performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(bodyEdit.getText().toString().contains("──────────"));
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                btnTime.performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        // Timestamp format includes dot/colon e.g. 2026.
+        assertTrue(bodyEdit.getText().toString().length() > 15);
+    }
+
+    /**
+     * Verifies offscreen Smartisan-style long-image card rendering and cache persistence.
+     */
+    public void testLongImageCardRenderer() {
+        NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        android.graphics.Bitmap bitmap = com.example.android.notepad.util.NoteCardRenderer.renderCard(
+                activity,
+                "Architecture Design Note",
+                "Line 1 content\n\u2611 Completed Task\n\u2610 Uncompleted Task",
+                "Technical",
+                NotePad.Notes.COLOR_GEEK_BLUE,
+                System.currentTimeMillis()
+        );
+
+        assertNotNull("Rendered card bitmap should not be null", bitmap);
+        assertEquals(com.example.android.notepad.util.NoteCardRenderer.EXPORT_WIDTH, bitmap.getWidth());
+        assertTrue("Bitmap height should be > 0", bitmap.getHeight() > 0);
+        assertTrue("Bitmap height should not exceed MAX_HEIGHT",
+                bitmap.getHeight() <= com.example.android.notepad.util.NoteCardRenderer.MAX_HEIGHT);
+
+        java.io.File cacheFile = com.example.android.notepad.util.NoteCardRenderer.saveNoteCardToCache(
+                activity,
+                777L,
+                "Saved Note Card",
+                "Body content",
+                "Work",
+                NotePad.Notes.COLOR_WARM_YELLOW,
+                System.currentTimeMillis()
+        );
+
+        assertNotNull("Saved cache file should not be null", cacheFile);
+        assertTrue("Saved cache file should exist on disk", cacheFile.exists());
+        assertTrue("Saved cache file should have non-zero size", cacheFile.length() > 0);
+
+        cacheFile.delete();
+        bitmap.recycle();
     }
 }

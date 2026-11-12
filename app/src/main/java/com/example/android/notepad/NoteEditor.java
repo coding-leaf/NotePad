@@ -16,12 +16,19 @@
 
 package com.example.android.notepad;
 
+import com.example.android.notepad.NotePad;
+import com.example.android.notepad.util.CardColorHelper;
+import com.example.android.notepad.util.NoteCardRenderer;
+import com.example.android.notepad.util.NoteShareHelper;
+import com.example.android.notepad.util.TodoHelper;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.ContentResolver;
+import android.content.ContentUris;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -92,7 +99,8 @@ public class NoteEditor extends Activity {
             NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 3
             NotePad.Notes.COLUMN_NAME_CATEGORY,         // 4
             NotePad.Notes.COLUMN_NAME_COLOR,            // 5
-            NotePad.Notes.COLUMN_NAME_IS_PINNED         // 6
+            NotePad.Notes.COLUMN_NAME_IS_PINNED,        // 6
+            NotePad.Notes.COLUMN_NAME_STATUS            // 7
     };
 
     private static final int COLUMN_INDEX_ID = 0;
@@ -102,6 +110,7 @@ public class NoteEditor extends Activity {
     private static final int COLUMN_INDEX_CATEGORY = 4;
     private static final int COLUMN_INDEX_COLOR = 5;
     private static final int COLUMN_INDEX_IS_PINNED = 6;
+    private static final int COLUMN_INDEX_STATUS = 7;
 
     // Labels for the saved state of the activity
     private static final String ORIGINAL_CONTENT = "origContent";
@@ -109,6 +118,7 @@ public class NoteEditor extends Activity {
     private static final String ORIGINAL_CATEGORY = "origCategory";
     private static final String ORIGINAL_COLOR = "origColor";
     private static final String ORIGINAL_PINNED = "origPinned";
+    private static final String ORIGINAL_STATUS = "origStatus";
 
     // Activity state constants
     private static final int STATE_EDIT = 0;
@@ -129,9 +139,11 @@ public class NoteEditor extends Activity {
     private String mOriginalCategory = "";
     private Integer mOriginalColor = null;
     private Integer mOriginalPinned = null;
+    private int mOriginalStatus = NotePad.Notes.STATUS_ACTIVE;
     private String mCurrentCategory = "";
     private int mCurrentColor = COLOR_PAPER_WHITE;
     private int mCurrentPinned = 0;
+    private int mCurrentStatus = NotePad.Notes.STATUS_ACTIVE;
     private boolean mExplicitSave = false;
     private boolean mIsHandlingTodoTextChange = false;
     private long mLastModifiedTime = 0;
@@ -243,6 +255,53 @@ public class NoteEditor extends Activity {
             });
         }
 
+        // Wire quick-insert accessory bar actions
+        View quickTodo = findViewById(R.id.btn_quick_todo);
+        if (quickTodo != null) {
+            quickTodo.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toggleCurrentLineTodo();
+                }
+            });
+        }
+        View quickTag = findViewById(R.id.btn_quick_tag);
+        if (quickTag != null) {
+            quickTag.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    insertTagAtCursor();
+                }
+            });
+        }
+        View quickTime = findViewById(R.id.btn_quick_time);
+        if (quickTime != null) {
+            quickTime.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    insertTimeAtCursor();
+                }
+            });
+        }
+        View quickDivider = findViewById(R.id.btn_quick_divider);
+        if (quickDivider != null) {
+            quickDivider.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    insertDividerAtCursor();
+                }
+            });
+        }
+        View quickImage = findViewById(R.id.btn_quick_image);
+        if (quickImage != null) {
+            quickImage.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    shareNoteAsImage();
+                }
+            });
+        }
+
         // Support tapping on the ☐ or ☑ symbol at the start of a line to toggle completion
         mText.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -295,6 +354,9 @@ public class NoteEditor extends Activity {
             if (savedInstanceState.containsKey(ORIGINAL_PINNED)) {
                 mOriginalPinned = savedInstanceState.getInt(ORIGINAL_PINNED);
             }
+            if (savedInstanceState.containsKey(ORIGINAL_STATUS)) {
+                mOriginalStatus = savedInstanceState.getInt(ORIGINAL_STATUS);
+            }
         }
     }
 
@@ -306,35 +368,9 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
-        Editable editable = mText.getText();
-        int selStart = Math.max(0, mText.getSelectionStart());
-        String text = editable.toString();
-        int lineStart = text.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
-        int lineEnd = text.indexOf('\n', selStart);
-        if (lineEnd < 0) {
-            lineEnd = text.length();
-        }
-        String line = text.substring(lineStart, lineEnd);
-
         mIsHandlingTodoTextChange = true;
         try {
-            if (line.startsWith(TODO_UNCHECKED_PREFIX)) {
-                editable.replace(lineStart, lineStart + TODO_UNCHECKED_PREFIX.length(),
-                        TODO_CHECKED_PREFIX);
-            } else if (line.startsWith(TODO_CHECKED_PREFIX)) {
-                editable.replace(lineStart, lineStart + TODO_CHECKED_PREFIX.length(),
-                        TODO_UNCHECKED_PREFIX);
-            } else if (line.startsWith("\u2610")) {
-                editable.replace(lineStart, lineStart + 1, "\u2611");
-            } else if (line.startsWith("\u2611")) {
-                editable.replace(lineStart, lineStart + 1, "\u2610");
-            } else {
-                editable.insert(lineStart, TODO_UNCHECKED_PREFIX);
-                int newCursor = Math.min(editable.length(),
-                        selStart + TODO_UNCHECKED_PREFIX.length());
-                mText.setSelection(newCursor);
-            }
-            applyTodoCompletedSpans(editable);
+            TodoHelper.toggleCurrentLineTodo(mText);
         } finally {
             mIsHandlingTodoTextChange = false;
         }
@@ -349,85 +385,76 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
-        int selStart = mText.getSelectionStart();
-        int selEnd = mText.getSelectionEnd();
-        if (selStart < 0 || selStart != selEnd) {
-            return;
-        }
-        Editable editable = mText.getText();
-        String text = editable.toString();
-        int lineStart = text.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
-        int offsetInLine = selStart - lineStart;
-        if (offsetInLine >= 0 && offsetInLine <= 2 && lineStart < text.length()) {
-            char firstChar = text.charAt(lineStart);
-            if (firstChar == '\u2610' || firstChar == '\u2611') {
-                toggleCurrentLineTodo();
+        mIsHandlingTodoTextChange = true;
+        try {
+            if (TodoHelper.handleEditorBodyTapForTodo(mText)) {
+                updateMetaBar();
             }
+        } finally {
+            mIsHandlingTodoTextChange = false;
         }
     }
 
     /**
      * Handles smart Enter key continuation for todo checklist lines.
-     * - Pressing Enter on a non-empty todo line automatically starts the next line with "☐ ".
-     * - Pressing Enter on an empty "☐ " line removes the prefix to exit checklist mode cleanly.
      */
     private void handleTodoAutoContinuationOnNewline(Editable s, int newlinePos) {
-        String text = s.toString();
-        int prevLineStart = text.lastIndexOf('\n', Math.max(0, newlinePos - 1)) + 1;
-        if (newlinePos == 0) {
-            prevLineStart = 0;
-        }
-        String prevLine = text.substring(prevLineStart, newlinePos);
-
-        if (prevLine.equals(TODO_UNCHECKED_PREFIX) || prevLine.equals("\u2610")
-                || prevLine.equals(TODO_CHECKED_PREFIX) || prevLine.equals("\u2611")) {
-            // Empty todo line: clear the empty prefix and the extra newline to exit checklist mode
-            s.delete(prevLineStart, newlinePos + 1);
-            mText.setSelection(Math.min(prevLineStart, s.length()));
-        } else if (prevLine.startsWith(TODO_UNCHECKED_PREFIX)
-                || prevLine.startsWith(TODO_CHECKED_PREFIX)) {
-            // Non-empty todo line: insert "☐ " at the start of the new line
-            int insertPos = newlinePos + 1;
-            s.insert(insertPos, TODO_UNCHECKED_PREFIX);
-            mText.setSelection(Math.min(insertPos + TODO_UNCHECKED_PREFIX.length(), s.length()));
-        }
+        TodoHelper.handleTodoAutoContinuationOnNewline(mText, s, newlinePos);
     }
 
     /**
-     * Applies StrikethroughSpan and muted gray color to completed todo lines ("☑ ..."),
-     * and removes those spans from unchecked or normal lines.
+     * Applies StrikethroughSpan and muted gray color to completed todo lines ("☑ ...").
      */
     void applyTodoCompletedSpans(Editable editable) {
-        if (editable == null) {
-            return;
-        }
-        StrikethroughSpan[] oldStrikes = editable.getSpans(0, editable.length(),
-                StrikethroughSpan.class);
-        for (int i = 0; i < oldStrikes.length; i++) {
-            editable.removeSpan(oldStrikes[i]);
-        }
-        ForegroundColorSpan[] oldColors = editable.getSpans(0, editable.length(),
-                ForegroundColorSpan.class);
-        for (int i = 0; i < oldColors.length; i++) {
-            editable.removeSpan(oldColors[i]);
-        }
+        TodoHelper.applyTodoCompletedSpans(editable);
+    }
 
-        String text = editable.toString();
-        int len = text.length();
-        int lineStart = 0;
-        while (lineStart < len) {
-            int lineEnd = text.indexOf('\n', lineStart);
-            if (lineEnd < 0) {
-                lineEnd = len;
-            }
-            if (lineEnd > lineStart && text.charAt(lineStart) == '\u2611') {
-                editable.setSpan(new StrikethroughSpan(),
-                        lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                editable.setSpan(new ForegroundColorSpan(0xFF94A3B8),
-                        lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            lineStart = lineEnd + 1;
+    private void insertTagAtCursor() {
+        if (mText == null || mText.getText() == null) return;
+        int selStart = Math.max(0, mText.getSelectionStart());
+        int selEnd = Math.max(0, mText.getSelectionEnd());
+        int start = Math.min(selStart, selEnd);
+        int end = Math.max(selStart, selEnd);
+        String insertStr = " #";
+        if (start == 0 || (start > 0 && mText.getText().charAt(start - 1) == '\n')) {
+            insertStr = "#";
         }
+        mText.getText().replace(start, end, insertStr);
+        mText.setSelection(start + insertStr.length());
+    }
+
+    private void insertTimeAtCursor() {
+        if (mText == null || mText.getText() == null) return;
+        int selStart = Math.max(0, mText.getSelectionStart());
+        int selEnd = Math.max(0, mText.getSelectionEnd());
+        int start = Math.min(selStart, selEnd);
+        int end = Math.max(selStart, selEnd);
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault());
+        String timeStr = sdf.format(new Date());
+        mText.getText().replace(start, end, timeStr);
+        mText.setSelection(start + timeStr.length());
+    }
+
+    private void insertDividerAtCursor() {
+        if (mText == null || mText.getText() == null) return;
+        int selStart = Math.max(0, mText.getSelectionStart());
+        int selEnd = Math.max(0, mText.getSelectionEnd());
+        int start = Math.min(selStart, selEnd);
+        int end = Math.max(selStart, selEnd);
+        String divStr = "\n──────────\n";
+        mText.getText().replace(start, end, divStr);
+        mText.setSelection(start + divStr.length());
+    }
+
+    private void shareNoteAsImage() {
+        if (mUri == null) return;
+        long noteId = 1L;
+        try {
+            noteId = ContentUris.parseId(mUri);
+        } catch (Exception ignored) {}
+        String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
+        String body = (mText != null) ? mText.getText().toString() : "";
+        NoteShareHelper.shareNoteAsImage(this, noteId, title, body, mCurrentCategory, mCurrentColor, mLastModifiedTime);
     }
 
     /**
@@ -506,37 +533,36 @@ public class NoteEditor extends Activity {
      */
     void shareCurrentNote() {
         String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
-        String content = (mText != null) ? mText.getText().toString() : "";
-        String category = (mCurrentCategory != null) ? mCurrentCategory.trim() : "";
+        String text = (mText != null) ? mText.getText().toString() : "";
+        long noteId = 1L;
+        if (mUri != null) {
+            try {
+                noteId = ContentUris.parseId(mUri);
+            } catch (Exception ignored) {}
+        }
+        NoteShareHelper.showShareDialog(this, noteId, title, text, mCurrentCategory, mCurrentColor, mLastModifiedTime);
+    }
 
-        StringBuilder sb = new StringBuilder();
-        if (title.length() > 0) {
-            sb.append("【").append(title).append("】");
+    private void toggleArchiveState() {
+        if (mCurrentStatus == NotePad.Notes.STATUS_ARCHIVED) {
+            mCurrentStatus = NotePad.Notes.STATUS_ACTIVE;
+            Toast.makeText(this, R.string.note_unarchived, Toast.LENGTH_SHORT).show();
+        } else {
+            mCurrentStatus = NotePad.Notes.STATUS_ARCHIVED;
+            mCurrentPinned = 0;
+            Toast.makeText(this, R.string.note_archived, Toast.LENGTH_SHORT).show();
         }
-        if (category.length() > 0) {
-            sb.append(" #").append(category);
-        }
-        if (sb.length() > 0) {
-            sb.append("\n\n");
-        }
-        sb.append(content);
-
-        Intent sendIntent = new Intent(Intent.ACTION_SEND);
-        sendIntent.setType("text/plain");
-        if (title.length() > 0) {
-            sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
-        }
-        sendIntent.putExtra(Intent.EXTRA_TEXT, sb.toString());
-        startActivity(Intent.createChooser(sendIntent, getString(R.string.menu_share)));
+        String text = (mText != null) ? mText.getText().toString() : "";
+        String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : null;
+        updateNote(text, title);
+        invalidateOptionsMenu();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (mCursor != null) {
-            mCursor.requery();
-            mCursor.moveToFirst();
+        if (mCursor != null && mCursor.requery() && mCursor.moveToFirst()) {
 
             String title = mCursor.getString(COLUMN_INDEX_TITLE);
             String category = mCursor.getString(COLUMN_INDEX_CATEGORY);
@@ -548,9 +574,13 @@ public class NoteEditor extends Activity {
             int dbPinned = mCursor.isNull(COLUMN_INDEX_IS_PINNED)
                     ? 0
                     : mCursor.getInt(COLUMN_INDEX_IS_PINNED);
+            int dbStatus = mCursor.isNull(COLUMN_INDEX_STATUS)
+                    ? NotePad.Notes.STATUS_ACTIVE
+                    : mCursor.getInt(COLUMN_INDEX_STATUS);
 
             mCurrentColor = dbColor;
             mCurrentPinned = dbPinned;
+            mCurrentStatus = dbStatus;
             setPaperColor(mCurrentColor, false);
 
             if (!mCursor.isNull(COLUMN_INDEX_MODIFICATION_DATE)) {
@@ -597,6 +627,7 @@ public class NoteEditor extends Activity {
             if (mOriginalPinned == null) {
                 mOriginalPinned = dbPinned;
             }
+            mOriginalStatus = dbStatus;
 
             updateCategoryChip();
             updateMetaBar();
@@ -617,6 +648,7 @@ public class NoteEditor extends Activity {
         if (mOriginalPinned != null) {
             outState.putInt(ORIGINAL_PINNED, mOriginalPinned);
         }
+        outState.putInt(ORIGINAL_STATUS, mOriginalStatus);
     }
 
     @Override
@@ -661,6 +693,12 @@ public class NoteEditor extends Activity {
         MenuItem pinItem = menu.findItem(R.id.menu_pin);
         if (pinItem != null) {
             pinItem.setTitle((mCurrentPinned != 0) ? R.string.menu_unpin : R.string.menu_pin);
+        }
+
+        MenuItem archiveItem = menu.findItem(R.id.menu_archive);
+        if (archiveItem != null) {
+            archiveItem.setTitle((mCurrentStatus == NotePad.Notes.STATUS_ARCHIVED)
+                    ? R.string.menu_unarchive : R.string.menu_archive);
         }
 
         if (mCursor != null) {
@@ -721,6 +759,12 @@ public class NoteEditor extends Activity {
             return true;
         } else if (id == R.id.menu_share) {
             shareCurrentNote();
+            return true;
+        } else if (id == R.id.menu_share_image) {
+            shareNoteAsImage();
+            return true;
+        } else if (id == R.id.menu_archive) {
+            toggleArchiveState();
             return true;
         } else if (id == R.id.menu_category) {
             showCategoryDialog();
@@ -873,18 +917,43 @@ public class NoteEditor extends Activity {
     }
 
     private void confirmAndDeleteNote() {
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.dialog_delete_title)
-                .setMessage(R.string.dialog_delete_message)
-                .setPositiveButton(R.string.dialog_delete_confirm, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        deleteNote();
-                        finish();
-                    }
-                })
-                .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
+        if (mCurrentStatus == NotePad.Notes.STATUS_TRASHED) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.dialog_delete_title)
+                    .setMessage(R.string.dialog_delete_message)
+                    .setPositiveButton(R.string.dialog_delete_confirm, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            deleteNote();
+                            finish();
+                        }
+                    })
+                    .setNegativeButton(R.string.dialog_delete_cancel, null)
+                    .show();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.dialog_trash_title)
+                    .setMessage(R.string.dialog_trash_message)
+                    .setPositiveButton(R.string.dialog_trash_confirm, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            mCurrentStatus = NotePad.Notes.STATUS_TRASHED;
+                            mCurrentPinned = 0;
+                            ContentValues values = new ContentValues();
+                            values.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_TRASHED);
+                            values.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 0);
+                            getContentResolver().update(mUri, values, null, null);
+                            if (mCursor != null) {
+                                mCursor.close();
+                                mCursor = null;
+                            }
+                            Toast.makeText(NoteEditor.this, R.string.note_trashed, Toast.LENGTH_SHORT).show();
+                            finish();
+                        }
+                    })
+                    .setNegativeButton(R.string.dialog_delete_cancel, null)
+                    .show();
+        }
     }
 
     private final void performPaste() {
@@ -941,6 +1010,7 @@ public class NoteEditor extends Activity {
         values.put(NotePad.Notes.COLUMN_NAME_CATEGORY, (mCurrentCategory != null) ? mCurrentCategory : "");
         values.put(NotePad.Notes.COLUMN_NAME_COLOR, mCurrentColor);
         values.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, mCurrentPinned);
+        values.put(NotePad.Notes.COLUMN_NAME_STATUS, mCurrentStatus);
 
         if (title != null && title.trim().length() > 0) {
             values.put(NotePad.Notes.COLUMN_NAME_TITLE, title.trim());
@@ -999,6 +1069,7 @@ public class NoteEditor extends Activity {
                 if (mOriginalPinned != null) {
                     values.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, mOriginalPinned);
                 }
+                values.put(NotePad.Notes.COLUMN_NAME_STATUS, mOriginalStatus);
                 getContentResolver().update(mUri, values, null, null);
             } else if (mState == STATE_INSERT) {
                 deleteNote();

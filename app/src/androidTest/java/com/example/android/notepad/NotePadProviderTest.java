@@ -599,6 +599,156 @@ public class NotePadProviderTest extends ProviderTestCase2<NotePadProvider> {
         }
     }
 
+    /**
+     * Tests upgrading SQLite schema to v5 adds status column without data loss and defaults to STATUS_ACTIVE.
+     */
+    public void testDatabaseUpgradeV5PreservesDataAndDefaultsStatus() {
+        mDb.execSQL("DROP TABLE IF EXISTS " + NotePad.Notes.TABLE_NAME);
+        mDb.execSQL("CREATE TABLE " + NotePad.Notes.TABLE_NAME + " ("
+                + NotePad.Notes._ID + " INTEGER PRIMARY KEY,"
+                + NotePad.Notes.COLUMN_NAME_TITLE + " TEXT,"
+                + NotePad.Notes.COLUMN_NAME_NOTE + " TEXT,"
+                + NotePad.Notes.COLUMN_NAME_CREATE_DATE + " INTEGER,"
+                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER,"
+                + NotePad.Notes.COLUMN_NAME_CATEGORY + " TEXT DEFAULT '',"
+                + NotePad.Notes.COLUMN_NAME_COLOR + " INTEGER DEFAULT -1,"
+                + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0"
+                + ");");
+
+        mDb.execSQL("INSERT INTO " + NotePad.Notes.TABLE_NAME + " ("
+                + NotePad.Notes.COLUMN_NAME_TITLE + ", "
+                + NotePad.Notes.COLUMN_NAME_NOTE + ", "
+                + NotePad.Notes.COLUMN_NAME_CREATE_DATE + ", "
+                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + ") VALUES ("
+                + "'SchemaV4Note', 'Existing data', 1000, 2000);");
+
+        getProvider().getOpenHelperForTest().onUpgrade(mDb, 4, 5);
+
+        Cursor cursor = mDb.rawQuery("SELECT "
+                + NotePad.Notes.COLUMN_NAME_TITLE + ", "
+                + NotePad.Notes.COLUMN_NAME_STATUS
+                + " FROM " + NotePad.Notes.TABLE_NAME, null);
+        assertNotNull(cursor);
+        try {
+            assertEquals(1, cursor.getCount());
+            assertTrue(cursor.moveToFirst());
+            assertEquals("SchemaV4Note", cursor.getString(0));
+            assertEquals(NotePad.Notes.STATUS_ACTIVE, cursor.getInt(1));
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * Tests note status transitions (ACTIVE -> ARCHIVED -> TRASHED -> ACTIVE) via ContentProvider.
+     */
+    public void testStatusColumnLifecycleAndTransitions() {
+        ContentValues values = new ContentValues();
+        values.put(NotePad.Notes.COLUMN_NAME_TITLE, "LifecycleNote");
+        values.put(NotePad.Notes.COLUMN_NAME_NOTE, "Lifecycle content");
+
+        Uri noteUri = mMockResolver.insert(NotePad.Notes.CONTENT_URI, values);
+        assertNotNull(noteUri);
+
+        // 1. Initial insert defaults to STATUS_ACTIVE (0)
+        Cursor cursor = mMockResolver.query(noteUri,
+                new String[] { NotePad.Notes.COLUMN_NAME_STATUS }, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertTrue(cursor.moveToFirst());
+            assertEquals(NotePad.Notes.STATUS_ACTIVE, cursor.getInt(0));
+        } finally {
+            cursor.close();
+        }
+
+        // 2. Transition to STATUS_ARCHIVED (1)
+        ContentValues archiveValues = new ContentValues();
+        archiveValues.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ARCHIVED);
+        mMockResolver.update(noteUri, archiveValues, null, null);
+
+        cursor = mMockResolver.query(noteUri,
+                new String[] { NotePad.Notes.COLUMN_NAME_STATUS }, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertTrue(cursor.moveToFirst());
+            assertEquals(NotePad.Notes.STATUS_ARCHIVED, cursor.getInt(0));
+        } finally {
+            cursor.close();
+        }
+
+        // 3. Transition to STATUS_TRASHED (2)
+        ContentValues trashValues = new ContentValues();
+        trashValues.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_TRASHED);
+        mMockResolver.update(noteUri, trashValues, null, null);
+
+        cursor = mMockResolver.query(noteUri,
+                new String[] { NotePad.Notes.COLUMN_NAME_STATUS }, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertTrue(cursor.moveToFirst());
+            assertEquals(NotePad.Notes.STATUS_TRASHED, cursor.getInt(0));
+        } finally {
+            cursor.close();
+        }
+
+        // 4. Restore back to STATUS_ACTIVE (0)
+        ContentValues restoreValues = new ContentValues();
+        restoreValues.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        mMockResolver.update(noteUri, restoreValues, null, null);
+
+        cursor = mMockResolver.query(noteUri,
+                new String[] { NotePad.Notes.COLUMN_NAME_STATUS }, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertTrue(cursor.moveToFirst());
+            assertEquals(NotePad.Notes.STATUS_ACTIVE, cursor.getInt(0));
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * Tests MIME type resolution for share image URI route.
+     */
+    public void testShareImageUriMatcherAndMimeType() {
+        Uri shareUri = Uri.parse("content://" + NotePad.AUTHORITY + "/share_image/123");
+        String mimeType = mMockResolver.getType(shareUri);
+        assertEquals("image/png", mimeType);
+    }
+
+    /**
+     * Tests openFile streaming route for shared note card PNGs.
+     */
+    public void testShareImageOpenFileStreaming() throws Exception {
+        java.io.File cacheDir = getContext().getCacheDir();
+        java.io.File testImage = new java.io.File(cacheDir, "shared_note_888.png");
+        java.io.FileOutputStream fos = new java.io.FileOutputStream(testImage);
+        try {
+            fos.write("MOCK_PNG_DATA".getBytes("UTF-8"));
+            fos.flush();
+        } finally {
+            fos.close();
+        }
+
+        try {
+            Uri validUri = Uri.parse("content://" + NotePad.AUTHORITY + "/share_image/888");
+            ParcelFileDescriptor pfd = getProvider().openFile(validUri, "r");
+            assertNotNull(pfd);
+            pfd.close();
+
+            // Missing file throws FileNotFoundException
+            Uri missingUri = Uri.parse("content://" + NotePad.AUTHORITY + "/share_image/99999");
+            try {
+                getProvider().openFile(missingUri, "r");
+                fail("Expected FileNotFoundException for non-existent image");
+            } catch (java.io.FileNotFoundException expected) {
+                // Expected
+            }
+        } finally {
+            testImage.delete();
+        }
+    }
+
     private static class NoteInfo {
         String title;
         String note;

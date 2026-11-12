@@ -31,7 +31,7 @@
     <string name="menu_copy">复制</string>
     <string name="menu_paste">粘贴</string>
     <string name="menu_search">搜索</string>
-    <string name="search_hint">搜索标题或正文...</string>
+    <string name="search_hint">搜索标题或正文…</string>
     <string name="empty_note_content">暂无正文内容</string>
 
     <string name="button_ok">确定</string>
@@ -82,7 +82,7 @@
     <string name="menu_sort_color">按色卡颜色</string>
 
     <!-- Editor inline title, metadata, and todo strings -->
-    <string name="hint_note_title">输入标题...</string>
+    <string name="hint_note_title">输入标题…</string>
     <string name="note_meta_format">%1$s · %2$d 字</string>
     <string name="todo_chip_label">☑ 待办</string>
     <string name="todo_badge_format">☑ %1$d/%2$d</string>
@@ -118,6 +118,103 @@
     <string name="restore_success_format">已从备份成功恢复/同步 %1$d 条笔记</string>
     <string name="backup_copied_toast">已将 %1$d 条笔记的备份数据复制到剪贴板</string>
     <string name="backup_empty_error">当前没有可备份的笔记</string>
+
+    <!-- Workspace switcher & Knowledge Lifecycle strings -->
+    <string name="workspace_active">便签</string>
+    <string name="workspace_archived">归档库</string>
+    <string name="workspace_trashed">回收站</string>
+    <string name="menu_workspace">切换空间</string>
+    <string name="menu_random_walk">🎲 随机漫步</string>
+    <string name="menu_batch_mode">☑ 批量管理</string>
+    <string name="menu_archive">移入归档</string>
+    <string name="menu_unarchive">恢复便签</string>
+    <string name="menu_trash">移入回收站</string>
+    <string name="menu_restore">恢复便签</string>
+    <string name="menu_empty_trash">清空回收站</string>
+    <string name="dialog_empty_trash_title">清空回收站</string>
+    <string name="dialog_empty_trash_message">确定要彻底清空回收站中的全部笔记吗？此操作无法撤销。</string>
+    <string name="dialog_empty_trash_confirm">彻底清空</string>
+    <string name="dialog_trash_title">移入回收站</string>
+    <string name="dialog_trash_message">确定要将该笔记移入回收站吗？</string>
+    <string name="dialog_trash_confirm">移入回收站</string>
+    <string name="trash_emptied">回收站已清空</string>
+    <string name="note_archived">已移入归档库</string>
+    <string name="note_unarchived">已恢复到活跃便签</string>
+    <string name="note_trashed">已移入回收站</string>
+    <string name="note_restored">已恢复笔记</string>
+    <string name="batch_archived_format">已成功归档 %1$d 条笔记</string>
+    <string name="batch_trashed_format">已将 %1$d 条笔记移入回收站</string>
+    <string name="batch_restored_format">已恢复 %1$d 条笔记</string>
+    <string name="batch_deleted_format">已彻底删除 %1$d 条笔记</string>
+    <string name="batch_color_format">已更新 %1$d 条笔记的背景色</string>
+
+    <!-- Insights & Heatmap strings -->
+    <string name="insights_panel_title">📊 记录热力图与数据洞察</string>
+    <string name="insights_arrow_down">▾</string>
+    <string name="insights_arrow_up">▴</string>
+    <string name="insights_default_zero">0</string>
+    <string name="insights_default_streak">0天</string>
+    <string name="insights_default_rate">0%</string>
+    <string name="insights_streak_value_format">%1$d天</string>
+    <string name="insights_todo_rate_format">%1$d%%</string>
+    <string name="insights_heatmap_low">低</string>
+    <string name="insights_heatmap_high">高</string>
+    <string name="insights_toggle_expand">展开热力图看板 ▾</string>
+    <string name="insights_toggle_collapse">收起热力图看板 ▴</string>
+    <string name="insights_notes_count">累计记录</string>
+    <string name="insights_char_count">累计总字数</string>
+    <string name="insights_streak_days">连续打卡</string>
+    <string name="insights_todo_rate">待办完成率</string>
+    <string name="insights_filter_active_format">当前筛选: %1$s (%2$d 篇)</string>
+    <string name="insights_clear_filter">清除筛选 ✕</string>
+
+    <!-- Long Image Share & Quick Bar strings -->
+    <string name="menu_share_image">🖼️ 生成长图便签</string>
+    <string name="share_dialog_image">🖼️ 分享排版长图 (杂志级便签卡)</string>
+    <string name="share_dialog_text">📝 分享纯文本便签</string>
+    <string name="share_dialog_copy">📋 复制完整文本到剪贴板</string>
+    <string name="share_image_chooser_title">分享便签长图</string>
+    <string name="share_image_subject_default">便签分享</string>
+    <string name="share_image_fallback_toast">生成长图失败，自动回退到文本分享</string>
+    <string name="share_copied_toast">已复制便签内容到剪贴板</string>
+    <string name="card_brand_header">NOTEPAD · 知识便签</string>
+    <string name="card_footer_format">NotePad  ·  %1$d 字</string>
+    <string name="card_footer_truncated_suffix">  (已截断显示)</string>
+    <string name="quick_insert_todo">☐ 待办</string>
+    <string name="quick_insert_tag"># 标签</string>
+    <string name="quick_insert_time">🕒 时间</string>
+    <string name="quick_insert_divider">── 分割</string>
+    <string name="quick_insert_image">🖼️ 长图</string>
+
+    <!-- Batch action bar & Random Walk strings -->
+    <string name="batch_selected_count_format">已选 %1$d 项</string>
+    <string name="batch_select_all">全选</string>
+    <string name="batch_deselect_all">全不选</string>
+    <string name="batch_action_archive">归档</string>
+    <string name="batch_action_color">色卡</string>
+    <string name="batch_action_trash_short">回收站</string>
+    <string name="batch_action_restore_long">还原笔记</string>
+    <string name="batch_action_delete_permanent">彻底删除</string>
+    <string name="batch_action_close">✕</string>
+    <string name="batch_select_none_toast">请先勾选笔记</string>
+    <string name="dialog_batch_delete_message">确定要彻底删除选中的 %1$d 条笔记吗？此操作无法撤销。</string>
+    <string name="random_walk_dialog_title">🎲 随机漫步 · 历史回顾</string>
+    <string name="random_walk_empty">暂无笔记可漫步回顾</string>
+    <string name="random_walk_today">今天记录</string>
+    <string name="random_walk_days_ago_format">%1$d 天前</string>
+    <string name="random_walk_meta_format">🎲 %1$s  ·  %2$s</string>
+    <string name="random_walk_tag_format"># %1$s</string>
+    <string name="random_walk_edit">✏️ 编辑便签</string>
+    <string name="random_walk_next">🎲 换一篇</string>
+    <string name="random_walk_close">关闭</string>
+
+    <!-- Empty state variations -->
+    <string name="empty_archived_title">归档库为空</string>
+    <string name="empty_archived_subtitle">沉淀有价值但暂不需要关注的笔记</string>
+    <string name="empty_trashed_title">回收站为空</string>
+    <string name="empty_trashed_subtitle">误删的笔记将在这里安全保留</string>
+    <string name="empty_heatmap_day_subtitle">所选日期格暂无记录</string>
     <string name="restore_file_not_found">未找到本地备份文件，请先执行备份</string>
+    <string name="backup_copied_plain_toast">备份数据已复制到剪贴板</string>
     <string name="backup_error">备份或恢复过程中出错</string>
 </resources>
