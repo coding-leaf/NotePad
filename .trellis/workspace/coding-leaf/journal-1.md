@@ -166,3 +166,26 @@ Fixed empty-state viewport scoping, replaced top 3-tab bar with ColorOS-style No
 ### Status
 
 [OK] **Completed**
+
+
+## Session 8: 独立多标签、无符号WYSIWYG富文本与快捷栏优化
+<!-- trellis-session: v=2 fp=4b4f1a12e25021af -->
+
+**Date**: 2026-11-16
+**Task**: 独立多标签、无符号WYSIWYG富文本与快捷栏优化
+**Branch**: `main`
+
+### Summary
+
+完成Schema v6结构化多标签脱离正文、无符号所见即所得富文本与无序/有序列表自动续行、移除快捷栏冗余时间tag按钮及自定义背景三档评估，53/53仪器测试全绿并沉淀Spec规范
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `604b295` | feat(tags,editor): add schema v6 structured multi-tags, symbol-free WYSIWYG rich text, and remove time tag |
+| `3b42495` | docs(spec): document schema v6 contracts, boundary tag filter, and EditText span isolation |
+
+### Status
+
+[OK] **Completed**
