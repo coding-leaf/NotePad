@@ -85,6 +85,9 @@ Never place `@android:id/empty` directly centered inside a full-screen root `Fra
 Android IME soft keyboards attach raw `android.text.style.UnderlineSpan` flagged with `Spanned.SPAN_COMPOSING` during active text composition, while `TodoHelper.applyTodoCompletedSpans()` refreshes completed-todo spans on every `afterTextChanged()` pass:
 - **Never** clear broad platform base classes (`editable.getSpans(0, len, StrikethroughSpan.class)` or `ForegroundColorSpan.class`) in a `TextWatcher`, as doing so wipes user-applied rich-text spans. Always bind and clear feature-specific marker subclasses (`TodoStrikethroughSpan`, `TodoForegroundColorSpan`, `RichBoldSpan`, `RichUnderlineSpan`, etc.).
 - **Never** serialize spans carrying `(spanned.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0` or raw platform `UnderlineSpan` instances into persistent `COLUMN_NAME_STYLE_SPANS`.
+- **Guard pending typing styles across IME `endBatchEdit()` & `Editable.replace()`**:
+  - `InputConnection.endBatchEdit()` -> `TextView.finishBatchEdit()` dispatches `onSelectionChanged()` *after* `TextWatcher.afterTextChanged()` has already completed. Track the post-edit collapsed cursor index (`mExpectedCursorAfterEdit`) so `onSelectionChanged()` only clears `mPendingTypingStyles` / `mDisabledTypingStyles` on genuine cursor jumps or non-collapsed range selections.
+  - Because `Spanned.SPAN_EXCLUSIVE_INCLUSIVE` (`SPAN_POINT_POINT`) collapses to zero length `[end, end)` when an IME `setComposingText()` replaces `[pos, pos+1)` via `Editable.replace()`, snapshot active inline `Rich*Span` types in `beforeTextChanged()` on replacement (`count > 0 && after > 0`) and restore them in `afterTextChanged()`.
 - In `NoteEditor`, track `mOriginalTags` and `mOriginalStyleSpans` alongside `mOriginalContent` so tag-only or style-only edits are persisted on `onPause()` and rolled back cleanly on `revertNote()`.
 
 ---

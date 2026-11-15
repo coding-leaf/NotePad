@@ -35,7 +35,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Symbol-free WYSIWYG rich-text span manager.
@@ -322,29 +324,7 @@ public final class RichTextSpanHelper {
         Object[] existing = editable.getSpans(start, end, spanClass);
 
         if (covered) {
-            // Un-toggle: remove overlapping spans and re-attach left/right remainders
-            if (existing != null) {
-                for (int i = 0; i < existing.length; i++) {
-                    Object span = existing[i];
-                    if ((editable.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) {
-                        continue;
-                    }
-                    int s = editable.getSpanStart(span);
-                    int e = editable.getSpanEnd(span);
-                    if (e <= start || s >= end) {
-                        continue;
-                    }
-                    editable.removeSpan(span);
-                    if (s < start) {
-                        editable.setSpan(createSpanForType(type), s, start,
-                                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    }
-                    if (e > end) {
-                        editable.setSpan(createSpanForType(type), end, e,
-                                Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
-                    }
-                }
-            }
+            stripInlineStyleFromRange(editable, start, end, type);
             return false;
         } else {
             // Apply: merge overlapping or adjacent spans into a single normalized span
@@ -421,29 +401,203 @@ public final class RichTextSpanHelper {
             }
             return false;
         } else {
-            int mergedStart = lineStart;
-            int mergedEnd = lineEnd;
-            if (existing != null) {
-                for (int i = 0; i < existing.length; i++) {
-                    RichHeadingSpan span = existing[i];
-                    int s = editable.getSpanStart(span);
-                    int e = editable.getSpanEnd(span);
-                    if (e < lineStart || s > lineEnd) {
-                        continue;
-                    }
-                    if (s < mergedStart) {
-                        mergedStart = s;
-                    }
-                    if (e > mergedEnd) {
-                        mergedEnd = e;
-                    }
-                    editable.removeSpan(span);
-                }
-            }
-            editable.setSpan(new RichHeadingSpan(), mergedStart, mergedEnd,
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            applyNormalizedHeadingSpan(editable, lineStart, lineEnd);
             return true;
         }
+    }
+
+    /**
+     * Returns true if the line(s) intersecting {@code [selStart, selEnd]} are empty.
+     */
+    public static boolean isLineEmptyForSelection(CharSequence text, int selStart, int selEnd) {
+        if (text == null) {
+            return true;
+        }
+        int len = text.length();
+        int start = Math.max(0, Math.min(Math.min(selStart, selEnd), len));
+        int end = Math.max(0, Math.min(Math.max(selStart, selEnd), len));
+        int[] bounds = findLineBoundsForSelection(text, start, end);
+        return bounds[0] >= bounds[1];
+    }
+
+    /**
+     * Snapshots all non-composing Rich*Span types overlapping {@code [start, end)} so IME
+     * {@code Editable.replace()} calls do not lose active styles when zero-length collapsing occurs.
+     */
+    public static Set<String> getActiveStylesInRange(Spanned text, int start, int end) {
+        Set<String> active = new LinkedHashSet<String>();
+        if (text == null) {
+            return active;
+        }
+        int len = text.length();
+        int safeStart = Math.max(0, Math.min(start, len));
+        int safeEnd = Math.max(safeStart, Math.min(end, len));
+        if (safeStart >= safeEnd) {
+            return active;
+        }
+        for (int t = 0; t < ORDERED_TYPES.length; t++) {
+            String type = ORDERED_TYPES[t];
+            Class<?> spanClass = getSpanClassForType(type);
+            if (spanClass == null) {
+                continue;
+            }
+            Object[] spans = text.getSpans(safeStart, safeEnd, spanClass);
+            if (spans == null) {
+                continue;
+            }
+            for (int i = 0; i < spans.length; i++) {
+                Object span = spans[i];
+                if ((text.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) {
+                    continue;
+                }
+                int s = text.getSpanStart(span);
+                int e = text.getSpanEnd(span);
+                if (s < safeEnd && e > safeStart) {
+                    active.add(type);
+                    break;
+                }
+            }
+        }
+        return active;
+    }
+
+    /**
+     * Strips an inline style {@code type} from {@code [start, end)}, splitting any enclosing
+     * spans cleanly into left ({@code SPAN_EXCLUSIVE_EXCLUSIVE}) and right remainders.
+     */
+    public static void stripInlineStyleFromRange(Editable editable, int start, int end, String type) {
+        if (editable == null || type == null || TYPE_HEADING.equals(type)) {
+            return;
+        }
+        Class<?> spanClass = getSpanClassForType(type);
+        if (spanClass == null) {
+            return;
+        }
+        int len = editable.length();
+        int safeStart = Math.max(0, Math.min(Math.min(start, end), len));
+        int safeEnd = Math.max(0, Math.min(Math.max(start, end), len));
+        if (safeStart >= safeEnd) {
+            return;
+        }
+        Object[] existing = editable.getSpans(safeStart, safeEnd, spanClass);
+        if (existing == null) {
+            return;
+        }
+        for (int i = 0; i < existing.length; i++) {
+            Object span = existing[i];
+            if ((editable.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) {
+                continue;
+            }
+            int s = editable.getSpanStart(span);
+            int e = editable.getSpanEnd(span);
+            if (e <= safeStart || s >= safeEnd) {
+                continue;
+            }
+            editable.removeSpan(span);
+            if (s < safeStart) {
+                editable.setSpan(createSpanForType(type), s, safeStart,
+                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (e > safeEnd) {
+                editable.setSpan(createSpanForType(type), safeEnd, e,
+                        Spanned.SPAN_EXCLUSIVE_INCLUSIVE);
+            }
+        }
+    }
+
+    /**
+     * Ensures no {@link RichHeadingSpan} crosses or includes the newline at {@code newlinePos}.
+     */
+    public static void stopHeadingAtNewline(Editable editable, int newlinePos) {
+        if (editable == null || newlinePos < 0 || newlinePos >= editable.length()) {
+            return;
+        }
+        RichHeadingSpan[] spans = editable.getSpans(0, editable.length(), RichHeadingSpan.class);
+        if (spans == null) {
+            return;
+        }
+        for (int i = 0; i < spans.length; i++) {
+            RichHeadingSpan span = spans[i];
+            if ((editable.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) {
+                continue;
+            }
+            int s = editable.getSpanStart(span);
+            int e = editable.getSpanEnd(span);
+            if (s <= newlinePos && e > newlinePos) {
+                editable.removeSpan(span);
+                if (s < newlinePos) {
+                    editable.setSpan(new RichHeadingSpan(), s, newlinePos,
+                            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+            }
+        }
+    }
+
+    /**
+     * Applies or extends {@link RichHeadingSpan} across the full edited line when either
+     * {@code forceHeading} is true (e.g. pending empty-line heading or preserved replace) or
+     * the existing portion of the line already carries {@link RichHeadingSpan}.
+     */
+    public static void applyOrExtendHeadingOnEditedLine(Editable editable, int insertStart,
+                                                        int insertCount, boolean forceHeading) {
+        if (editable == null || insertCount <= 0) {
+            return;
+        }
+        int len = editable.length();
+        int safeStart = Math.max(0, Math.min(insertStart, len));
+        int safeEnd = Math.max(safeStart, Math.min(insertStart + insertCount, len));
+        if (safeStart >= safeEnd) {
+            return;
+        }
+        for (int i = safeStart; i < safeEnd; i++) {
+            if (editable.charAt(i) == '\n') {
+                return;
+            }
+        }
+        int[] bounds = findLineBoundsForSelection(editable, safeStart, safeEnd);
+        int lineStart = bounds[0];
+        int lineEnd = bounds[1];
+        if (lineStart >= lineEnd) {
+            return;
+        }
+        boolean shouldApply = forceHeading;
+        if (!shouldApply) {
+            if (safeStart > lineStart
+                    && isRangeCovered(editable, lineStart, safeStart, RichHeadingSpan.class)) {
+                shouldApply = true;
+            } else if (safeEnd < lineEnd
+                    && isRangeCovered(editable, safeEnd, lineEnd, RichHeadingSpan.class)) {
+                shouldApply = true;
+            }
+        }
+        if (shouldApply && !isRangeCovered(editable, lineStart, lineEnd, RichHeadingSpan.class)) {
+            applyNormalizedHeadingSpan(editable, lineStart, lineEnd);
+        }
+    }
+
+    private static void applyNormalizedHeadingSpan(Editable editable, int lineStart, int lineEnd) {
+        RichHeadingSpan[] existing = editable.getSpans(lineStart, lineEnd, RichHeadingSpan.class);
+        int mergedStart = lineStart;
+        int mergedEnd = lineEnd;
+        if (existing != null) {
+            for (int i = 0; i < existing.length; i++) {
+                RichHeadingSpan span = existing[i];
+                int s = editable.getSpanStart(span);
+                int e = editable.getSpanEnd(span);
+                if (e < lineStart || s > lineEnd) {
+                    continue;
+                }
+                if (s < mergedStart) {
+                    mergedStart = s;
+                }
+                if (e > mergedEnd) {
+                    mergedEnd = e;
+                }
+                editable.removeSpan(span);
+            }
+        }
+        editable.setSpan(new RichHeadingSpan(), mergedStart, mergedEnd,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     /**

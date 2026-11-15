@@ -24,13 +24,20 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.test.ActivityInstrumentationTestCase2;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.Spanned;
 import android.text.style.StrikethroughSpan;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+
+import com.example.android.notepad.util.RichTextSpanHelper;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -655,5 +662,363 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         } finally {
             cursor.close();
         }
+    }
+
+    private void assertRichSpanCoverage(Spanned text, int start, int end,
+                                        Class<?> spanClass, boolean expectedCovered,
+                                        String message) {
+        Object[] spans = text.getSpans(start, end, spanClass);
+        boolean[] covered = new boolean[Math.max(0, end - start)];
+        boolean anyOverlap = false;
+        if (spans != null) {
+            for (int i = 0; i < spans.length; i++) {
+                Object span = spans[i];
+                if ((text.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0) {
+                    continue;
+                }
+                int s = Math.max(start, text.getSpanStart(span));
+                int e = Math.min(end, text.getSpanEnd(span));
+                if (s < e) {
+                    anyOverlap = true;
+                    for (int pos = s; pos < e; pos++) {
+                        covered[pos - start] = true;
+                    }
+                }
+            }
+        }
+        if (expectedCovered) {
+            assertTrue(message + " (expected non-empty range)", end > start);
+            for (int i = 0; i < covered.length; i++) {
+                assertTrue(message + " at index " + (start + i), covered[i]);
+            }
+        } else {
+            assertFalse(message + " (unexpected span overlap)", anyOverlap);
+        }
+    }
+
+    /**
+     * Regression test (AC1/AC3/AC4): toggling 2+ inline formats at end of existing text,
+     * pressing Enter via IME batch edit, and typing via setComposingText / commitText /
+     * Editable.replace preserves lowercase characters (no forced sentence capitalization)
+     * and applies all selected Rich*Span styles onto the new line.
+     */
+    public void testMultiFormatNewlineAndComposingReplacePreservesStyles() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnBold = activity.findViewById(R.id.btn_format_bold);
+        final View btnItalic = activity.findViewById(R.id.btn_format_italic);
+        final View btnUnderline = activity.findViewById(R.id.btn_format_underline);
+        final View btnHighlight = activity.findViewById(R.id.btn_format_highlight);
+        assertNotNull(bodyEdit);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                assertEquals("Sentence auto-capitalization flag must be disabled on note editor",
+                        0, bodyEdit.getInputType() & InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+
+                bodyEdit.requestFocus();
+                bodyEdit.setText("hello");
+                bodyEdit.setSelection(5);
+
+                // Toggle B + I at end of existing text
+                btnBold.performClick();
+                btnItalic.performClick();
+                assertTrue(btnBold.isSelected());
+                assertTrue(btnItalic.isSelected());
+
+                InputConnection ic = bodyEdit.onCreateInputConnection(new EditorInfo());
+                assertNotNull(ic);
+
+                ic.beginBatchEdit();
+                ic.commitText("\n", 1);
+                ic.endBatchEdit();
+
+                assertEquals("Cursor caps mode after newline must not force uppercase",
+                        0, ic.getCursorCapsMode(bodyEdit.getInputType()));
+                assertTrue("Bold must remain selected after newline batch edit", btnBold.isSelected());
+                assertTrue("Italic must remain selected after newline batch edit", btnItalic.isSelected());
+
+                // Simulate IME composing replacement: "a" -> "ab" -> commit "abc"
+                ic.beginBatchEdit();
+                ic.setComposingText("a", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.setComposingText("ab", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.commitText("abc", 1);
+                ic.endBatchEdit();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        String textStr = bodyEdit.getText().toString();
+        assertEquals("hello\nabc", textStr);
+        Editable editable = bodyEdit.getText();
+        assertRichSpanCoverage(editable, 6, 9, RichTextSpanHelper.RichBoldSpan.class, true,
+                "New line 'abc' must have RichBoldSpan");
+        assertRichSpanCoverage(editable, 6, 9, RichTextSpanHelper.RichItalicSpan.class, true,
+                "New line 'abc' must have RichItalicSpan");
+
+        // Now test 3 formats (B + U + HL) + Enter + direct Editable.replace(pos, pos+1, "xy")
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                // Italic is currently active at end; turn Italic OFF, turn Underline + Highlight ON
+                btnItalic.performClick();
+                btnUnderline.performClick();
+                btnHighlight.performClick();
+                assertTrue(btnBold.isSelected());
+                assertFalse(btnItalic.isSelected());
+                assertTrue(btnUnderline.isSelected());
+                assertTrue(btnHighlight.isSelected());
+
+                InputConnection ic = bodyEdit.onCreateInputConnection(new EditorInfo());
+                assertNotNull(ic);
+                ic.beginBatchEdit();
+                ic.commitText("\n", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.commitText("x", 1);
+                ic.endBatchEdit();
+
+                // Simulate direct Editable.replace on single-char span [10, 11)
+                int pos = 10;
+                bodyEdit.getText().replace(pos, pos + 1, "xy");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertEquals("hello\nabc\nxy", bodyEdit.getText().toString());
+        Editable editable2 = bodyEdit.getText();
+        assertRichSpanCoverage(editable2, 10, 12, RichTextSpanHelper.RichBoldSpan.class, true,
+                "Replaced 'xy' must keep RichBoldSpan");
+        assertRichSpanCoverage(editable2, 10, 12, RichTextSpanHelper.RichUnderlineSpan.class, true,
+                "Replaced 'xy' must keep RichUnderlineSpan");
+        assertRichSpanCoverage(editable2, 10, 12, RichTextSpanHelper.RichHighlightSpan.class, true,
+                "Replaced 'xy' must keep RichHighlightSpan");
+        assertRichSpanCoverage(editable2, 10, 12, RichTextSpanHelper.RichItalicSpan.class, false,
+                "Replaced 'xy' must not inherit disabled RichItalicSpan");
+    }
+
+    /**
+     * Regression test (AC2): on existing Bold text, simultaneously toggling Bold OFF
+     * and Italic + Underline ON, then pressing Enter and typing produces only Italic + Underline
+     * without leaking Bold.
+     */
+    public void testSimultaneousStyleSwitchAcrossNewline() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnBold = activity.findViewById(R.id.btn_format_bold);
+        final View btnItalic = activity.findViewById(R.id.btn_format_italic);
+        final View btnUnderline = activity.findViewById(R.id.btn_format_underline);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.requestFocus();
+                bodyEdit.setText("bold");
+                bodyEdit.setSelection(0, 4);
+                btnBold.performClick();
+                bodyEdit.setSelection(4);
+                assertTrue(btnBold.isSelected());
+
+                // Simultaneously turn Bold OFF and Italic + Underline ON
+                btnBold.performClick();
+                btnItalic.performClick();
+                btnUnderline.performClick();
+
+                assertFalse("Bold should be unselected after toggle off", btnBold.isSelected());
+                assertTrue("Italic should be selected", btnItalic.isSelected());
+                assertTrue("Underline should be selected", btnUnderline.isSelected());
+
+                InputConnection ic = bodyEdit.onCreateInputConnection(new EditorInfo());
+                assertNotNull(ic);
+                ic.beginBatchEdit();
+                ic.commitText("\n", 1);
+                ic.endBatchEdit();
+
+                assertFalse("Bold must remain unselected after Enter", btnBold.isSelected());
+                assertTrue("Italic must remain selected after Enter", btnItalic.isSelected());
+                assertTrue("Underline must remain selected after Enter", btnUnderline.isSelected());
+
+                ic.beginBatchEdit();
+                ic.setComposingText("n", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.setComposingText("ne", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.commitText("next", 1);
+                ic.endBatchEdit();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertEquals("bold\nnext", bodyEdit.getText().toString());
+        Editable editable = bodyEdit.getText();
+        assertRichSpanCoverage(editable, 0, 4, RichTextSpanHelper.RichBoldSpan.class, true,
+                "Original 'bold' must remain Bold");
+        assertRichSpanCoverage(editable, 5, 9, RichTextSpanHelper.RichBoldSpan.class, false,
+                "New line 'next' must NOT have RichBoldSpan");
+        assertRichSpanCoverage(editable, 5, 9, RichTextSpanHelper.RichItalicSpan.class, true,
+                "New line 'next' must have RichItalicSpan");
+        assertRichSpanCoverage(editable, 5, 9, RichTextSpanHelper.RichUnderlineSpan.class, true,
+                "New line 'next' must have RichUnderlineSpan");
+    }
+
+    /**
+     * Regression test (AC3): pressing Enter to an empty line, toggling Heading (H1) + Bold (B),
+     * and typing via composing text produces both RichHeadingSpan and RichBoldSpan; pressing
+     * Enter again resets Heading to body while preserving Bold.
+     */
+    public void testEmptyLineHeadingPlusBoldAndNewlineReset() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnHeading = activity.findViewById(R.id.btn_format_heading);
+        final View btnBold = activity.findViewById(R.id.btn_format_bold);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.requestFocus();
+                bodyEdit.setText("intro");
+                bodyEdit.setSelection(5);
+
+                InputConnection ic = bodyEdit.onCreateInputConnection(new EditorInfo());
+                assertNotNull(ic);
+                ic.beginBatchEdit();
+                ic.commitText("\n", 1);
+                ic.endBatchEdit();
+
+                // On empty line (index 6), toggle Heading + Bold
+                btnHeading.performClick();
+                btnBold.performClick();
+                assertTrue("Heading button must highlight on empty line", btnHeading.isSelected());
+                assertTrue("Bold button must highlight on empty line", btnBold.isSelected());
+
+                ic.beginBatchEdit();
+                ic.setComposingText("h", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.setComposingText("head", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.commitText("heading text", 1);
+                ic.endBatchEdit();
+
+                assertTrue("Heading button must remain active while on heading line", btnHeading.isSelected());
+                assertTrue("Bold button must remain active", btnBold.isSelected());
+
+                // Press Enter after heading -> Heading resets to body, Bold persists
+                ic.beginBatchEdit();
+                ic.commitText("\n", 1);
+                ic.endBatchEdit();
+
+                assertFalse("Heading must reset to body after newline", btnHeading.isSelected());
+                assertTrue("Bold must persist across newline after heading", btnBold.isSelected());
+
+                ic.beginBatchEdit();
+                ic.commitText("body", 1);
+                ic.endBatchEdit();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertEquals("intro\nheading text\nbody", bodyEdit.getText().toString());
+        Editable editable = bodyEdit.getText();
+        assertRichSpanCoverage(editable, 6, 18, RichTextSpanHelper.RichHeadingSpan.class, true,
+                "'heading text' must have RichHeadingSpan");
+        assertRichSpanCoverage(editable, 6, 18, RichTextSpanHelper.RichBoldSpan.class, true,
+                "'heading text' must have RichBoldSpan");
+        assertRichSpanCoverage(editable, 19, 23, RichTextSpanHelper.RichHeadingSpan.class, false,
+                "'body' must NOT have RichHeadingSpan");
+        assertRichSpanCoverage(editable, 19, 23, RichTextSpanHelper.RichBoldSpan.class, true,
+                "'body' must retain RichBoldSpan");
+    }
+
+    /**
+     * Regression test (R1/AC1): bullet list auto-continuation across Enter preserves "• "
+     * prefix as well as Bold + Italic on the new item.
+     */
+    public void testBulletListWithBoldAndItalicAcrossEnter() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnBullet = activity.findViewById(R.id.btn_format_bullet);
+        final View btnBold = activity.findViewById(R.id.btn_format_bold);
+        final View btnItalic = activity.findViewById(R.id.btn_format_italic);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.requestFocus();
+                bodyEdit.setText("item one");
+                bodyEdit.setSelection(8);
+                btnBullet.performClick();
+                assertEquals("\u2022 item one", bodyEdit.getText().toString());
+
+                // Toggle Bold + Italic at end of bullet line
+                btnBold.performClick();
+                btnItalic.performClick();
+                assertTrue(btnBold.isSelected());
+                assertTrue(btnItalic.isSelected());
+
+                InputConnection ic = bodyEdit.onCreateInputConnection(new EditorInfo());
+                assertNotNull(ic);
+                ic.beginBatchEdit();
+                ic.commitText("\n", 1);
+                ic.endBatchEdit();
+
+                assertEquals("\u2022 item one\n\u2022 ", bodyEdit.getText().toString());
+                assertTrue("Bold must remain selected after bullet auto-continuation",
+                        btnBold.isSelected());
+                assertTrue("Italic must remain selected after bullet auto-continuation",
+                        btnItalic.isSelected());
+
+                ic.beginBatchEdit();
+                ic.setComposingText("t", 1);
+                ic.endBatchEdit();
+
+                ic.beginBatchEdit();
+                ic.commitText("two", 1);
+                ic.endBatchEdit();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertEquals("\u2022 item one\n\u2022 two", bodyEdit.getText().toString());
+        Editable editable = bodyEdit.getText();
+        assertRichSpanCoverage(editable, 13, 16, RichTextSpanHelper.RichBoldSpan.class, true,
+                "Second bullet item 'two' must have RichBoldSpan");
+        assertRichSpanCoverage(editable, 13, 16, RichTextSpanHelper.RichItalicSpan.class, true,
+                "Second bullet item 'two' must have RichItalicSpan");
     }
 }

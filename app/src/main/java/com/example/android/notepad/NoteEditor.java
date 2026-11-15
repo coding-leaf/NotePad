@@ -170,6 +170,9 @@ public class NoteEditor extends Activity {
     private String mCurrentCategory = "";
     private List<String> mCurrentTags = new ArrayList<String>();
     private final Set<String> mPendingTypingStyles = new LinkedHashSet<String>();
+    private final Set<String> mDisabledTypingStyles = new LinkedHashSet<String>();
+    private final Set<String> mPreservedReplaceStyles = new LinkedHashSet<String>();
+    private int mExpectedCursorAfterEdit = -1;
     private int mCurrentColor = COLOR_PAPER_WHITE;
     private int mCurrentPinned = 0;
     private int mCurrentStatus = NotePad.Notes.STATUS_ACTIVE;
@@ -383,8 +386,16 @@ public class NoteEditor extends Activity {
                         @Override
                         public void onSelectionChanged(int selStart, int selEnd) {
                             if (!mIsTextChanging && !mIsHandlingTodoTextChange) {
-                                mPendingTypingStyles.clear();
-                                syncFormatButtonStates();
+                                if (selStart == selEnd && selStart == mExpectedCursorAfterEdit) {
+                                    // Preserve pending/disabled typing styles across deferred IME
+                                    // endBatchEdit() callbacks at the expected post-edit cursor.
+                                    syncFormatButtonStates();
+                                } else {
+                                    mExpectedCursorAfterEdit = -1;
+                                    mPendingTypingStyles.clear();
+                                    mDisabledTypingStyles.clear();
+                                    syncFormatButtonStates();
+                                }
                             }
                         }
                     });
@@ -406,12 +417,26 @@ public class NoteEditor extends Activity {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
                 mIsTextChanging = true;
+                if (!mIsHandlingTodoTextChange) {
+                    mPreservedReplaceStyles.clear();
+                    if (count > 0 && after > 0 && s instanceof Spanned) {
+                        Set<String> activeInReplaced = RichTextSpanHelper.getActiveStylesInRange(
+                                (Spanned) s, start, start + count);
+                        for (String type : activeInReplaced) {
+                            if (!mDisabledTypingStyles.contains(type)) {
+                                mPreservedReplaceStyles.add(type);
+                            }
+                        }
+                    }
+                }
             }
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                mInsertedStart = start;
-                mInsertedCount = count;
+                if (!mIsHandlingTodoTextChange) {
+                    mInsertedStart = start;
+                    mInsertedCount = count;
+                }
                 updateMetaBar();
             }
 
@@ -427,16 +452,44 @@ public class NoteEditor extends Activity {
                             && mInsertedStart < s.length()
                             && s.charAt(mInsertedStart) == '\n');
                     if (isNewline) {
+                        mPendingTypingStyles.remove(RichTextSpanHelper.TYPE_HEADING);
+                        RichTextSpanHelper.stopHeadingAtNewline(s, mInsertedStart);
                         handleTodoAutoContinuationOnNewline(s, mInsertedStart);
-                    } else if (mInsertedCount > 0 && !mPendingTypingStyles.isEmpty()) {
-                        RichTextSpanHelper.applyPendingTypingStyles(
-                                s, mInsertedStart, mInsertedCount, mPendingTypingStyles);
+                    } else if (mInsertedCount > 0) {
+                        Set<String> stylesToApply = new LinkedHashSet<String>();
+                        for (String type : mPendingTypingStyles) {
+                            if (!RichTextSpanHelper.TYPE_HEADING.equals(type)
+                                    && !mDisabledTypingStyles.contains(type)) {
+                                stylesToApply.add(type);
+                            }
+                        }
+                        for (String type : mPreservedReplaceStyles) {
+                            if (!RichTextSpanHelper.TYPE_HEADING.equals(type)
+                                    && !mDisabledTypingStyles.contains(type)) {
+                                stylesToApply.add(type);
+                            }
+                        }
+                        if (!stylesToApply.isEmpty()) {
+                            RichTextSpanHelper.applyPendingTypingStyles(
+                                    s, mInsertedStart, mInsertedCount, stylesToApply);
+                        }
+                        for (String disabledType : mDisabledTypingStyles) {
+                            RichTextSpanHelper.stripInlineStyleFromRange(
+                                    s, mInsertedStart, mInsertedStart + mInsertedCount, disabledType);
+                        }
+                        boolean forceHeading = mPendingTypingStyles.contains(RichTextSpanHelper.TYPE_HEADING)
+                                || mPreservedReplaceStyles.contains(RichTextSpanHelper.TYPE_HEADING);
+                        RichTextSpanHelper.applyOrExtendHeadingOnEditedLine(
+                                s, mInsertedStart, mInsertedCount, forceHeading);
+                        mPendingTypingStyles.remove(RichTextSpanHelper.TYPE_HEADING);
                     }
+                    mPreservedReplaceStyles.clear();
                     applyTodoCompletedSpans(s);
                 } finally {
                     mIsHandlingTodoTextChange = false;
                     mIsTextChanging = false;
                 }
+                recordExpectedCursorAfterEdit();
                 syncFormatButtonStates();
             }
         };
@@ -474,7 +527,9 @@ public class NoteEditor extends Activity {
         } finally {
             mIsHandlingTodoTextChange = false;
         }
+        recordExpectedCursorAfterEdit();
         updateMetaBar();
+        syncFormatButtonStates();
     }
 
     /**
@@ -536,20 +591,51 @@ public class NoteEditor extends Activity {
         int end = Math.max(selStart, selEnd);
 
         if (RichTextSpanHelper.TYPE_HEADING.equals(type)) {
-            RichTextSpanHelper.toggleHeadingOnLines(editable, start, end);
+            if (RichTextSpanHelper.isLineEmptyForSelection(editable, start, end)) {
+                if (mPendingTypingStyles.contains(type)) {
+                    mPendingTypingStyles.remove(type);
+                } else {
+                    mPendingTypingStyles.add(type);
+                }
+            } else {
+                mPendingTypingStyles.remove(type);
+                RichTextSpanHelper.toggleHeadingOnLines(editable, start, end);
+            }
         } else if (start == end) {
             if (mPendingTypingStyles.contains(type)) {
                 mPendingTypingStyles.remove(type);
+                mDisabledTypingStyles.add(type);
                 RichTextSpanHelper.stopContinuingSpanAtCursor(editable, start, type);
             } else if (RichTextSpanHelper.isStyleActive(editable, start, start, type)) {
+                mDisabledTypingStyles.add(type);
                 RichTextSpanHelper.stopContinuingSpanAtCursor(editable, start, type);
             } else {
+                mDisabledTypingStyles.remove(type);
                 mPendingTypingStyles.add(type);
             }
         } else {
+            mPendingTypingStyles.remove(type);
+            mDisabledTypingStyles.remove(type);
             RichTextSpanHelper.toggleInlineStyle(editable, start, end, type);
         }
         syncFormatButtonStates();
+    }
+
+    private void recordExpectedCursorAfterEdit() {
+        if (mText == null) {
+            mExpectedCursorAfterEdit = -1;
+            return;
+        }
+        int curStart = mText.getSelectionStart();
+        int curEnd = mText.getSelectionEnd();
+        mExpectedCursorAfterEdit = (curStart >= 0 && curStart == curEnd) ? curStart : -1;
+    }
+
+    private void resetTypingStyleState() {
+        mPendingTypingStyles.clear();
+        mDisabledTypingStyles.clear();
+        mPreservedReplaceStyles.clear();
+        mExpectedCursorAfterEdit = -1;
     }
 
     /**
@@ -578,8 +664,13 @@ public class NoteEditor extends Activity {
         if (btn == null) {
             return;
         }
-        boolean active = mPendingTypingStyles.contains(type)
-                || RichTextSpanHelper.isStyleActive(editable, start, end, type);
+        boolean active;
+        if (start == end && mDisabledTypingStyles.contains(type)) {
+            active = false;
+        } else {
+            active = mPendingTypingStyles.contains(type)
+                    || RichTextSpanHelper.isStyleActive(editable, start, end, type);
+        }
         btn.setSelected(active);
     }
 
@@ -596,7 +687,9 @@ public class NoteEditor extends Activity {
         } finally {
             mIsHandlingTodoTextChange = false;
         }
+        recordExpectedCursorAfterEdit();
         updateMetaBar();
+        syncFormatButtonStates();
     }
 
     /**
@@ -612,7 +705,9 @@ public class NoteEditor extends Activity {
         } finally {
             mIsHandlingTodoTextChange = false;
         }
+        recordExpectedCursorAfterEdit();
         updateMetaBar();
+        syncFormatButtonStates();
     }
 
     private void insertDividerAtCursor() {
@@ -972,6 +1067,7 @@ public class NoteEditor extends Activity {
                 } finally {
                     mIsHandlingTodoTextChange = false;
                 }
+                resetTypingStyleState();
 
                 mCurrentTags = TagHelper.parseTags(tagsCsv);
                 mHasLoadedFromCursor = true;
@@ -1009,6 +1105,7 @@ public class NoteEditor extends Activity {
         } else {
             setTitle(getText(R.string.error_title));
             mText.setText(getText(R.string.error_message));
+            resetTypingStyleState();
         }
     }
 
@@ -1537,6 +1634,7 @@ public class NoteEditor extends Activity {
             if (mText != null) {
                 mText.setText("");
             }
+            resetTypingStyleState();
             if (mTitleText != null) {
                 mTitleText.setText("");
             }
