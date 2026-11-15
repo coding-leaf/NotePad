@@ -189,3 +189,25 @@ Fixed empty-state viewport scoping, replaced top 3-tab bar with ColorOS-style No
 ### Status
 
 [OK] **Completed**
+
+
+## Session 9: 修复多格式叠加换行丢失与强制句首大写问题
+<!-- trellis-session: v=2 fp=8d634444da6d9b8c -->
+
+**Date**: 2026-11-16
+**Task**: 修复多格式叠加换行丢失与强制句首大写问题
+**Branch**: `main`
+
+### Summary
+
+修复IME批处理onSelectionChanged误清空多待输入格式与Editable.replace坍缩Span问题，支持空行标题组合，移除遗留句首自动大写，57/57仪器测试全绿
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4a41d16` | fix(editor): preserve stacked rich-text styles across newline/IME batch edits and remove forced sentence cap |
+
+### Status
+
+[OK] **Completed**
