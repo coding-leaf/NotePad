@@ -211,3 +211,25 @@ Fixed empty-state viewport scoping, replaced top 3-tab bar with ColorOS-style No
 ### Status
 
 [OK] **Completed**
+
+
+## Session 10: 修复编辑器快捷栏按钮常亮与行模式状态同步
+<!-- trellis-session: v=2 fp=065cb3a11eb528bb -->
+
+**Date**: 2026-11-16
+**Task**: 修复编辑器快捷栏按钮常亮与行模式状态同步
+**Branch**: `main`
+
+### Summary
+
+统一快捷栏10个按钮为bg_format_toggle+text_format_toggle，消除待办/分割/长图按钮遗留蓝底常亮样式，同步无序/有序列表与待办行真实选中高亮态，58/58仪器测试全绿
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b2b2979` | fix(editor): unify quick-bar button toggle states and remove permanent blue chip styling |
+
+### Status
+
+[OK] **Completed**
