@@ -1,0 +1,8 @@
+{"file":".trellis/spec/backend/index.md","reason":"Verify zero external dependencies in app/build.gradle and run mandatory Gradle build/lint/test gates"}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"Verify Schema v6 non-destructive migration, sNotesProjectionMap entries, static PROJECTION constants, and notifyChange calls"}
+{"file":".trellis/spec/backend/error-handling.md","reason":"Verify malformed style_spans JSON or out-of-range offsets degrade gracefully without crashing"}
+{"file":".trellis/spec/backend/logging-guidelines.md","reason":"Verify Android Log TAG length and absence of debug spam in rendering/watcher paths"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Verify strings.xml externalization, NoteEditor onPause/revert consistency, IME composing span safety, and ListView focusability"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Verify tags and style_spans work end-to-end across Provider, Editor, List, Long-Image Renderer, RandomWalk, and Backup/Restore"}
+{"file":".trellis/tasks/11-16-note-tags-format-bg-ux/research/tags-and-time-tag.md","reason":"Verify complete removal of btn_quick_time/btn_quick_tag and updated NoteEditorTest assertions"}
+{"file":".trellis/tasks/11-16-note-tags-format-bg-ux/research/format-and-background.md","reason":"Verify COLUMN_NAME_NOTE remains clean plain text for search/snippets and TodoHelper no longer wipes user rich-text spans"}
