@@ -931,5 +931,106 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         getInstrumentation().waitForIdleSync();
         assertEquals(View.GONE, banner.getVisibility());
     }
+
+    /**
+     * Verifies structured tag badge rendering, non-focusability for ListView item clicks,
+     * exact boundary tag filtering ("工作" vs "工作计划"), and tag keyword search.
+     */
+    public void testTagBadgesExactFilterAndSearch() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        ContentValues v1 = new ContentValues();
+        v1.put(NotePad.Notes.COLUMN_NAME_TITLE, "NoteExactTag");
+        v1.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body one");
+        v1.put(NotePad.Notes.COLUMN_NAME_TAGS, "工作,读书,灵感");
+        resolver.insert(NotePad.Notes.CONTENT_URI, v1);
+
+        ContentValues v2 = new ContentValues();
+        v2.put(NotePad.Notes.COLUMN_NAME_TITLE, "NotePrefixTag");
+        v2.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body two");
+        v2.put(NotePad.Notes.COLUMN_NAME_TAGS, "工作计划");
+        resolver.insert(NotePad.Notes.CONTENT_URI, v2);
+
+        ContentValues v3 = new ContentValues();
+        v3.put(NotePad.Notes.COLUMN_NAME_TITLE, "NoteNoTags");
+        v3.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body three");
+        v3.put(NotePad.Notes.COLUMN_NAME_TAGS, "");
+        resolver.insert(NotePad.Notes.CONTENT_URI, v3);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setTagFilter(null);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(3, activity.getListAdapter().getCount());
+
+        // Verify tag badge rendering and non-focusability on rendered rows
+        final ListView listView = activity.getListView();
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                for (int i = 0; i < listView.getChildCount(); i++) {
+                    View row = listView.getChildAt(i);
+                    TextView tagsBadge = (TextView) row.findViewById(R.id.text_tags_badge);
+                    assertNotNull("text_tags_badge must exist in item layout", tagsBadge);
+                    assertFalse("text_tags_badge must not be focusable", tagsBadge.isFocusable());
+                    assertFalse("text_tags_badge must not be focusableInTouchMode",
+                            tagsBadge.isFocusableInTouchMode());
+
+                    TextView titleView = (TextView) row.findViewById(android.R.id.text1);
+                    String rowTitle = titleView != null ? titleView.getText().toString() : "";
+                    if ("NoteExactTag".equals(rowTitle)) {
+                        assertEquals(View.VISIBLE, tagsBadge.getVisibility());
+                        assertEquals("#工作  #读书 +1", tagsBadge.getText().toString());
+                    } else if ("NoteNoTags".equals(rowTitle)) {
+                        assertEquals(View.GONE, tagsBadge.getVisibility());
+                    }
+                }
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        // Exact tag filtering: "工作" must match only NoteExactTag, NEVER NotePrefixTag ("工作计划")
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setTagFilter("工作");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals("工作", activity.getSelectedTag());
+        assertEquals(1, activity.getListAdapter().getCount());
+        Cursor filteredCursor = (Cursor) activity.getListAdapter().getItem(0);
+        assertEquals("NoteExactTag",
+                filteredCursor.getString(filteredCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+
+        // Clearing tag filter restores all 3 notes
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setTagFilter(null);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertNull(activity.getSelectedTag());
+        assertEquals(3, activity.getListAdapter().getCount());
+
+        // Keyword search matches tags column
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.performQuery("读书");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(1, activity.getListAdapter().getCount());
+        Cursor searchCursor = (Cursor) activity.getListAdapter().getItem(0);
+        assertEquals("NoteExactTag",
+                searchCursor.getString(searchCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+    }
 }
 

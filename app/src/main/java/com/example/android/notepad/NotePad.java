@@ -189,6 +189,18 @@ public final class NotePad {
          */
         public static final String COLUMN_NAME_STATUS = "status";
 
+        /**
+         * Column name for comma-delimited structured tags of the note.
+         * <P>Type: TEXT</P>
+         */
+        public static final String COLUMN_NAME_TAGS = "tags";
+
+        /**
+         * Column name for JSON-serialized WYSIWYG style spans of the note body.
+         * <P>Type: TEXT</P>
+         */
+        public static final String COLUMN_NAME_STYLE_SPANS = "style_spans";
+
         /*
          * Lifecycle Status Constants
          */

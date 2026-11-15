@@ -24,11 +24,8 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StrikethroughSpan;
 import android.util.Log;
 
 import com.example.android.notepad.R;
@@ -61,11 +58,22 @@ public final class NoteCardRenderer {
      */
     public static Bitmap renderCard(Context context, String title, String body,
                                     String category, int color, long modifiedTime) {
-        return renderCardInternal(context, title, body, category, color, modifiedTime, Bitmap.Config.ARGB_8888);
+        return renderCard(context, title, body, category, color, modifiedTime, "", "");
+    }
+
+    /**
+     * Renders note data with structured tags and WYSIWYG style spans to a high-quality Bitmap card.
+     */
+    public static Bitmap renderCard(Context context, String title, String body,
+                                    String category, int color, long modifiedTime,
+                                    String tagsCsv, String styleSpansJson) {
+        return renderCardInternal(context, title, body, category, color, modifiedTime,
+                tagsCsv, styleSpansJson, Bitmap.Config.ARGB_8888);
     }
 
     private static Bitmap renderCardInternal(Context context, String title, String body,
                                              String category, int color, long modifiedTime,
+                                             String tagsCsv, String styleSpansJson,
                                              Bitmap.Config config) {
         int contentWidth = EXPORT_WIDTH - (HORIZONTAL_PADDING * 2);
 
@@ -114,8 +122,8 @@ public final class NoteCardRenderer {
                 false
         );
 
-        // 3. Prepare styled body
-        SpannableStringBuilder bodySpannable = formatBodySpannable(context, body);
+        // 3. Prepare styled body and formatted tags
+        SpannableStringBuilder bodySpannable = formatBodySpannable(context, body, styleSpansJson);
         StaticLayout bodyLayout = new StaticLayout(
                 bodySpannable,
                 bodyPaint,
@@ -126,10 +134,13 @@ public final class NoteCardRenderer {
                 false
         );
 
+        String formattedTags = TagHelper.formatTagsForDisplay(tagsCsv, 5);
+        int tagLineHeight = (formattedTags.length() > 0) ? 28 : 0;
+
         // 4. Measure total height
         int headerHeight = 40; // Brand header
         int titleHeight = titleLayout.getHeight();
-        int metaHeight = 36;   // Category and date
+        int metaHeight = 36 + tagLineHeight;   // Category, date, and optional tags
         int divider1Height = 24;
         int bodyHeight = bodyLayout.getHeight();
         int divider2Height = 24;
@@ -152,7 +163,8 @@ public final class NoteCardRenderer {
         } catch (OutOfMemoryError oom) {
             Log.w(TAG, "OOM in ARGB_8888, falling back to RGB_565", oom);
             if (config != Bitmap.Config.RGB_565) {
-                return renderCardInternal(context, title, body, category, color, modifiedTime, Bitmap.Config.RGB_565);
+                return renderCardInternal(context, title, body, category, color, modifiedTime,
+                        tagsCsv, styleSpansJson, Bitmap.Config.RGB_565);
             }
             return null;
         }
@@ -189,6 +201,12 @@ public final class NoteCardRenderer {
             metaText = "📅 " + dateStr;
         }
         canvas.drawText(metaText, HORIZONTAL_PADDING, currentY + 18f, metaPaint);
+        if (formattedTags.length() > 0) {
+            TextPaint tagPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            tagPaint.setColor(0xFF2563EB);
+            tagPaint.setTextSize(18f);
+            canvas.drawText(formattedTags, HORIZONTAL_PADDING, currentY + 46f, tagPaint);
+        }
         currentY += metaHeight;
 
         // Top Divider
@@ -220,27 +238,16 @@ public final class NoteCardRenderer {
     }
 
     /**
-     * Formats note body text with strikethroughs on completed todo items (☑).
+     * Formats note body text with WYSIWYG rich-text spans and strikethroughs on completed todo items (☑).
      */
-    private static SpannableStringBuilder formatBodySpannable(Context context, String body) {
+    private static SpannableStringBuilder formatBodySpannable(Context context, String body,
+                                                                String styleSpansJson) {
         if (body == null || body.length() == 0) {
             return new SpannableStringBuilder(context.getString(R.string.empty_note_content));
         }
         SpannableStringBuilder ssb = new SpannableStringBuilder(body);
-        String text = body;
-        int len = text.length();
-        int lineStart = 0;
-        while (lineStart < len) {
-            int lineEnd = text.indexOf('\n', lineStart);
-            if (lineEnd < 0) {
-                lineEnd = len;
-            }
-            if (lineEnd > lineStart && text.charAt(lineStart) == '\u2611') {
-                ssb.setSpan(new StrikethroughSpan(), lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                ssb.setSpan(new ForegroundColorSpan(0xFF94A3B8), lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            }
-            lineStart = lineEnd + 1;
-        }
+        RichTextSpanHelper.applySpans(ssb, styleSpansJson);
+        TodoHelper.applyTodoCompletedSpans(ssb);
         return ssb;
     }
 
@@ -252,7 +259,21 @@ public final class NoteCardRenderer {
     public static File saveNoteCardToCache(Context context, long noteId, String title,
                                            String body, String category, int color,
                                            long modifiedTime) {
-        Bitmap bitmap = renderCard(context, title, body, category, color, modifiedTime);
+        return saveNoteCardToCache(context, noteId, title, body, category, color,
+                modifiedTime, "", "");
+    }
+
+    /**
+     * Renders note with structured tags and rich-text spans and saves it to app cache directory.
+     *
+     * @return File instance of saved PNG, or null on error.
+     */
+    public static File saveNoteCardToCache(Context context, long noteId, String title,
+                                           String body, String category, int color,
+                                           long modifiedTime, String tagsCsv,
+                                           String styleSpansJson) {
+        Bitmap bitmap = renderCard(context, title, body, category, color, modifiedTime,
+                tagsCsv, styleSpansJson);
         if (bitmap == null) {
             return null;
         }

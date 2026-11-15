@@ -22,14 +22,30 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StrikethroughSpan;
 import android.widget.EditText;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 /**
- * Encapsulates todo checklist parsing, prefix toggling, auto-continuation on Enter,
- * and strikethrough styling.
+ * Encapsulates todo checklist, bullet list, and numbered list parsing, prefix toggling,
+ * auto-continuation on Enter, and isolated strikethrough styling.
  */
 public final class TodoHelper {
 
     public static final String TODO_UNCHECKED_PREFIX = "\u2610 "; // ☐ 
     public static final String TODO_CHECKED_PREFIX = "\u2611 ";   // ☑ 
+    public static final String BULLET_PREFIX = "\u2022 ";         // • 
+    private static final String DEFAULT_NUMBER_PREFIX = "1. ";
+    private static final Pattern NUMBERED_PREFIX_PATTERN = Pattern.compile("^(\\d+)\\. ");
+
+    /** Dedicated strikethrough span for completed todos so user spans are never cleared. */
+    public static class TodoStrikethroughSpan extends StrikethroughSpan {}
+
+    /** Dedicated foreground color span for completed todos so user spans are never cleared. */
+    public static class TodoForegroundColorSpan extends ForegroundColorSpan {
+        public TodoForegroundColorSpan(int color) {
+            super(color);
+        }
+    }
 
     private TodoHelper() {}
 
@@ -89,12 +105,131 @@ public final class TodoHelper {
         } else if (line.startsWith("\u2611")) {
             editable.replace(lineStart, lineStart + 1, "\u2610");
         } else {
-            editable.insert(lineStart, TODO_UNCHECKED_PREFIX);
-            int newCursor = Math.min(editable.length(),
-                    selStart + TODO_UNCHECKED_PREFIX.length());
-            editText.setSelection(newCursor);
+            int existingPrefixLen = getListPrefixLength(line);
+            if (existingPrefixLen > 0) {
+                editable.replace(lineStart, lineStart + existingPrefixLen, TODO_UNCHECKED_PREFIX);
+                int delta = TODO_UNCHECKED_PREFIX.length() - existingPrefixLen;
+                int newCursor = Math.max(lineStart, Math.min(editable.length(), selStart + delta));
+                editText.setSelection(newCursor);
+            } else {
+                editable.insert(lineStart, TODO_UNCHECKED_PREFIX);
+                int newCursor = Math.min(editable.length(),
+                        selStart + TODO_UNCHECKED_PREFIX.length());
+                editText.setSelection(newCursor);
+            }
         }
         applyTodoCompletedSpans(editable);
+    }
+
+    /**
+     * Toggles the bullet list prefix ("• ") on the current cursor line, cleanly replacing
+     * any existing todo or numbered list prefix instead of stacking prefixes.
+     *
+     * @param editText The target EditText.
+     */
+    public static void toggleCurrentLineBullet(EditText editText) {
+        if (editText == null || editText.getText() == null) {
+            return;
+        }
+        Editable editable = editText.getText();
+        int selStart = Math.max(0, editText.getSelectionStart());
+        String text = editable.toString();
+        int lineStart = text.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
+        int lineEnd = text.indexOf('\n', selStart);
+        if (lineEnd < 0) {
+            lineEnd = text.length();
+        }
+        String line = text.substring(lineStart, lineEnd);
+
+        if (line.startsWith(BULLET_PREFIX)) {
+            editable.delete(lineStart, lineStart + BULLET_PREFIX.length());
+            int newCursor = Math.max(lineStart, Math.min(editable.length(),
+                    selStart - BULLET_PREFIX.length()));
+            editText.setSelection(newCursor);
+        } else {
+            int existingPrefixLen = getAnyBlockPrefixLength(line);
+            if (existingPrefixLen > 0) {
+                editable.replace(lineStart, lineStart + existingPrefixLen, BULLET_PREFIX);
+                int delta = BULLET_PREFIX.length() - existingPrefixLen;
+                int newCursor = Math.max(lineStart, Math.min(editable.length(), selStart + delta));
+                editText.setSelection(newCursor);
+            } else {
+                editable.insert(lineStart, BULLET_PREFIX);
+                int newCursor = Math.min(editable.length(), selStart + BULLET_PREFIX.length());
+                editText.setSelection(newCursor);
+            }
+        }
+        applyTodoCompletedSpans(editable);
+    }
+
+    /**
+     * Toggles the numbered list prefix ("1. ") on the current cursor line, cleanly replacing
+     * any existing todo or bullet list prefix instead of stacking prefixes.
+     *
+     * @param editText The target EditText.
+     */
+    public static void toggleCurrentLineNumbered(EditText editText) {
+        if (editText == null || editText.getText() == null) {
+            return;
+        }
+        Editable editable = editText.getText();
+        int selStart = Math.max(0, editText.getSelectionStart());
+        String text = editable.toString();
+        int lineStart = text.lastIndexOf('\n', Math.max(0, selStart - 1)) + 1;
+        int lineEnd = text.indexOf('\n', selStart);
+        if (lineEnd < 0) {
+            lineEnd = text.length();
+        }
+        String line = text.substring(lineStart, lineEnd);
+
+        Matcher m = NUMBERED_PREFIX_PATTERN.matcher(line);
+        if (m.find()) {
+            int prefixLen = m.end();
+            editable.delete(lineStart, lineStart + prefixLen);
+            int newCursor = Math.max(lineStart, Math.min(editable.length(), selStart - prefixLen));
+            editText.setSelection(newCursor);
+        } else {
+            int existingPrefixLen = getAnyBlockPrefixLength(line);
+            if (existingPrefixLen > 0) {
+                editable.replace(lineStart, lineStart + existingPrefixLen, DEFAULT_NUMBER_PREFIX);
+                int delta = DEFAULT_NUMBER_PREFIX.length() - existingPrefixLen;
+                int newCursor = Math.max(lineStart, Math.min(editable.length(), selStart + delta));
+                editText.setSelection(newCursor);
+            } else {
+                editable.insert(lineStart, DEFAULT_NUMBER_PREFIX);
+                int newCursor = Math.min(editable.length(),
+                        selStart + DEFAULT_NUMBER_PREFIX.length());
+                editText.setSelection(newCursor);
+            }
+        }
+        applyTodoCompletedSpans(editable);
+    }
+
+    private static int getListPrefixLength(String line) {
+        if (line.startsWith(BULLET_PREFIX)) {
+            return BULLET_PREFIX.length();
+        }
+        if (line.startsWith("\u2022")) {
+            return 1;
+        }
+        Matcher m = NUMBERED_PREFIX_PATTERN.matcher(line);
+        if (m.find()) {
+            return m.end();
+        }
+        return 0;
+    }
+
+    private static int getAnyBlockPrefixLength(String line) {
+        if (line.startsWith(TODO_UNCHECKED_PREFIX)) {
+            return TODO_UNCHECKED_PREFIX.length();
+        }
+        if (line.startsWith(TODO_CHECKED_PREFIX)) {
+            return TODO_CHECKED_PREFIX.length();
+        }
+        if (line.startsWith("\u2610") || line.startsWith("\u2611")) {
+            return 1;
+        }
+        return getListPrefixLength(line);
     }
 
     /**
@@ -128,14 +263,14 @@ public final class TodoHelper {
     }
 
     /**
-     * Handles smart Enter key continuation for todo checklist lines.
+     * Handles smart Enter key continuation for todo checklist, bullet list, and numbered list lines.
      *
-     * @param editText The target EditText.
+     * @param editText The target EditText (may be null in unit tests).
      * @param s The current editable.
      * @param newlinePos The position where the newline character was inserted.
      */
     public static void handleTodoAutoContinuationOnNewline(EditText editText, Editable s, int newlinePos) {
-        if (editText == null || s == null) {
+        if (s == null || newlinePos < 0 || newlinePos >= s.length()) {
             return;
         }
         String text = s.toString();
@@ -149,31 +284,73 @@ public final class TodoHelper {
                 || prevLine.equals(TODO_CHECKED_PREFIX) || prevLine.equals("\u2611")) {
             // Empty todo line: clear the empty prefix and the extra newline to exit checklist mode
             s.delete(prevLineStart, newlinePos + 1);
-            editText.setSelection(Math.min(prevLineStart, s.length()));
+            if (editText != null) {
+                editText.setSelection(Math.min(prevLineStart, s.length()));
+            }
         } else if (prevLine.startsWith(TODO_UNCHECKED_PREFIX)
                 || prevLine.startsWith(TODO_CHECKED_PREFIX)) {
             // Non-empty todo line: insert "☐ " at the start of the new line
             int insertPos = newlinePos + 1;
             s.insert(insertPos, TODO_UNCHECKED_PREFIX);
-            editText.setSelection(Math.min(insertPos + TODO_UNCHECKED_PREFIX.length(), s.length()));
+            if (editText != null) {
+                editText.setSelection(Math.min(insertPos + TODO_UNCHECKED_PREFIX.length(), s.length()));
+            }
+        } else if (prevLine.equals(BULLET_PREFIX) || prevLine.equals("\u2022")) {
+            // Empty bullet line: clear the prefix and exit bullet list mode
+            s.delete(prevLineStart, newlinePos + 1);
+            if (editText != null) {
+                editText.setSelection(Math.min(prevLineStart, s.length()));
+            }
+        } else if (prevLine.startsWith(BULLET_PREFIX)) {
+            // Non-empty bullet line: insert "• " on the new line
+            int insertPos = newlinePos + 1;
+            s.insert(insertPos, BULLET_PREFIX);
+            if (editText != null) {
+                editText.setSelection(Math.min(insertPos + BULLET_PREFIX.length(), s.length()));
+            }
+        } else {
+            Matcher m = NUMBERED_PREFIX_PATTERN.matcher(prevLine);
+            if (m.find()) {
+                String remainder = prevLine.substring(m.end());
+                if (remainder.trim().length() == 0) {
+                    // Empty numbered line: clear the prefix and exit numbered list mode
+                    s.delete(prevLineStart, newlinePos + 1);
+                    if (editText != null) {
+                        editText.setSelection(Math.min(prevLineStart, s.length()));
+                    }
+                } else {
+                    int nextNum = 1;
+                    try {
+                        nextNum = Integer.parseInt(m.group(1)) + 1;
+                    } catch (NumberFormatException ignored) {
+                        nextNum = 2;
+                    }
+                    String nextPrefix = nextNum + ". ";
+                    int insertPos = newlinePos + 1;
+                    s.insert(insertPos, nextPrefix);
+                    if (editText != null) {
+                        editText.setSelection(Math.min(insertPos + nextPrefix.length(), s.length()));
+                    }
+                }
+            }
         }
     }
 
     /**
-     * Applies StrikethroughSpan and muted gray color to completed todo lines ("☑ ..."),
-     * and removes those spans from unchecked or normal lines.
+     * Applies {@link TodoStrikethroughSpan} and {@link TodoForegroundColorSpan} to completed todo
+     * lines ("☑ ..."), removing only Todo*Span instances so user rich-text spans are preserved.
      */
     public static void applyTodoCompletedSpans(Editable editable) {
         if (editable == null) {
             return;
         }
-        StrikethroughSpan[] oldStrikes = editable.getSpans(0, editable.length(),
-                StrikethroughSpan.class);
+        TodoStrikethroughSpan[] oldStrikes = editable.getSpans(0, editable.length(),
+                TodoStrikethroughSpan.class);
         for (int i = 0; i < oldStrikes.length; i++) {
             editable.removeSpan(oldStrikes[i]);
         }
-        ForegroundColorSpan[] oldColors = editable.getSpans(0, editable.length(),
-                ForegroundColorSpan.class);
+        TodoForegroundColorSpan[] oldColors = editable.getSpans(0, editable.length(),
+                TodoForegroundColorSpan.class);
         for (int i = 0; i < oldColors.length; i++) {
             editable.removeSpan(oldColors[i]);
         }
@@ -187,9 +364,9 @@ public final class TodoHelper {
                 lineEnd = len;
             }
             if (lineEnd > lineStart && text.charAt(lineStart) == '\u2611') {
-                editable.setSpan(new StrikethroughSpan(),
+                editable.setSpan(new TodoStrikethroughSpan(),
                         lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                editable.setSpan(new ForegroundColorSpan(0xFF94A3B8),
+                editable.setSpan(new TodoForegroundColorSpan(0xFF94A3B8),
                         lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
             lineStart = lineEnd + 1;

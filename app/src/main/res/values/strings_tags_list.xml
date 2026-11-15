@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filter_tag_all">全部标签</string>
+    <string name="filter_tag_title_format">#%1$s</string>
+    <string name="empty_tag_filter_subtitle">当前标签下暂无笔记，点击标签胶囊可取消筛选</string>
+</resources>

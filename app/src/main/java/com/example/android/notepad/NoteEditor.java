@@ -20,6 +20,8 @@ import com.example.android.notepad.NotePad;
 import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.util.NoteCardRenderer;
 import com.example.android.notepad.util.NoteShareHelper;
+import com.example.android.notepad.util.RichTextSpanHelper;
+import com.example.android.notepad.util.TagHelper;
 import com.example.android.notepad.util.TodoHelper;
 import com.example.android.notepad.widget.NotebookHubDialog;
 
@@ -45,25 +47,29 @@ import android.os.Bundle;
 import android.text.Editable;
 import android.text.Spanned;
 import android.text.TextWatcher;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.StrikethroughSpan;
 import android.util.AttributeSet;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * This Activity handles "editing" a note, where editing is responding to
@@ -91,7 +97,7 @@ public class NoteEditor extends Activity {
 
     /*
      * Creates a projection that returns the note ID, title, content, modification date,
-     * category, background color, and pinned status.
+     * category, background color, pinned status, status, tags, and style spans.
      */
     private static final String[] PROJECTION =
         new String[] {
@@ -102,7 +108,9 @@ public class NoteEditor extends Activity {
             NotePad.Notes.COLUMN_NAME_CATEGORY,         // 4
             NotePad.Notes.COLUMN_NAME_COLOR,            // 5
             NotePad.Notes.COLUMN_NAME_IS_PINNED,        // 6
-            NotePad.Notes.COLUMN_NAME_STATUS            // 7
+            NotePad.Notes.COLUMN_NAME_STATUS,           // 7
+            NotePad.Notes.COLUMN_NAME_TAGS,             // 8
+            NotePad.Notes.COLUMN_NAME_STYLE_SPANS       // 9
     };
 
     private static final int COLUMN_INDEX_ID = 0;
@@ -113,6 +121,8 @@ public class NoteEditor extends Activity {
     private static final int COLUMN_INDEX_COLOR = 5;
     private static final int COLUMN_INDEX_IS_PINNED = 6;
     private static final int COLUMN_INDEX_STATUS = 7;
+    private static final int COLUMN_INDEX_TAGS = 8;
+    private static final int COLUMN_INDEX_STYLE_SPANS = 9;
 
     // Labels for the saved state of the activity
     private static final String ORIGINAL_CONTENT = "origContent";
@@ -121,6 +131,8 @@ public class NoteEditor extends Activity {
     private static final String ORIGINAL_COLOR = "origColor";
     private static final String ORIGINAL_PINNED = "origPinned";
     private static final String ORIGINAL_STATUS = "origStatus";
+    private static final String ORIGINAL_TAGS = "origTags";
+    private static final String ORIGINAL_STYLE_SPANS = "origStyleSpans";
 
     // Activity state constants
     private static final int STATE_EDIT = 0;
@@ -135,6 +147,15 @@ public class NoteEditor extends Activity {
     private TextView mMetaText;
     private TextView mTodoToggleChip;
     private TextView mCategoryChip;
+    private LinearLayout mEditorTagBar;
+    private TextView mAddTagButton;
+    private TextView mBtnFormatHeading;
+    private TextView mBtnFormatBold;
+    private TextView mBtnFormatItalic;
+    private TextView mBtnFormatUnderline;
+    private TextView mBtnFormatHighlight;
+    private TextView mBtnFormatBullet;
+    private TextView mBtnFormatNumber;
     private View mEditorQuickBar;
     private View mEditorQuickDivider;
     private EditText mText;
@@ -144,21 +165,33 @@ public class NoteEditor extends Activity {
     private Integer mOriginalColor = null;
     private Integer mOriginalPinned = null;
     private int mOriginalStatus = NotePad.Notes.STATUS_ACTIVE;
+    private String mOriginalTags = null;
+    private String mOriginalStyleSpans = null;
     private String mCurrentCategory = "";
+    private List<String> mCurrentTags = new ArrayList<String>();
+    private final Set<String> mPendingTypingStyles = new LinkedHashSet<String>();
     private int mCurrentColor = COLOR_PAPER_WHITE;
     private int mCurrentPinned = 0;
     private int mCurrentStatus = NotePad.Notes.STATUS_ACTIVE;
     private boolean mExplicitSave = false;
     private boolean mIsHandlingTodoTextChange = false;
+    private boolean mIsTextChanging = false;
+    private boolean mHasLoadedFromCursor = false;
     private long mLastModifiedTime = 0;
     private SimpleDateFormat mMetaDateFormat;
 
     /**
-     * Defines a custom EditText View that draws soft, modern notebook lines between text lines.
+     * Defines a custom EditText View that draws soft, modern notebook lines between text lines
+     * and notifies listeners when the cursor or selection range changes.
      */
     public static class LinedEditText extends EditText {
+        public interface OnSelectionChangedListener {
+            void onSelectionChanged(int selStart, int selEnd);
+        }
+
         private Rect mRect;
         private Paint mPaint;
+        private OnSelectionChangedListener mSelectionChangedListener;
 
         public LinedEditText(Context context, AttributeSet attrs) {
             super(context, attrs);
@@ -167,6 +200,18 @@ public class NoteEditor extends Activity {
             mPaint.setStyle(Paint.Style.STROKE);
             // Subtle, light slate line color matching modern notebook theme
             mPaint.setColor(0x2594A3B8);
+        }
+
+        public void setOnSelectionChangedListener(OnSelectionChangedListener listener) {
+            mSelectionChangedListener = listener;
+        }
+
+        @Override
+        protected void onSelectionChanged(int selStart, int selEnd) {
+            super.onSelectionChanged(selStart, selEnd);
+            if (mSelectionChangedListener != null) {
+                mSelectionChangedListener.onSelectionChanged(selStart, selEnd);
+            }
         }
 
         @Override
@@ -243,6 +288,15 @@ public class NoteEditor extends Activity {
         mMetaText = (TextView) findViewById(R.id.note_meta);
         mTodoToggleChip = (TextView) findViewById(R.id.btn_todo_toggle);
         mCategoryChip = (TextView) findViewById(R.id.btn_category_chip);
+        mEditorTagBar = (LinearLayout) findViewById(R.id.editor_tag_bar);
+        mAddTagButton = (TextView) findViewById(R.id.btn_add_tag);
+        mBtnFormatHeading = (TextView) findViewById(R.id.btn_format_heading);
+        mBtnFormatBold = (TextView) findViewById(R.id.btn_format_bold);
+        mBtnFormatItalic = (TextView) findViewById(R.id.btn_format_italic);
+        mBtnFormatUnderline = (TextView) findViewById(R.id.btn_format_underline);
+        mBtnFormatHighlight = (TextView) findViewById(R.id.btn_format_highlight);
+        mBtnFormatBullet = (TextView) findViewById(R.id.btn_format_bullet);
+        mBtnFormatNumber = (TextView) findViewById(R.id.btn_format_number);
         mEditorQuickBar = findViewById(R.id.editor_quick_bar);
         mEditorQuickDivider = findViewById(R.id.editor_quick_divider);
         mText = (EditText) findViewById(R.id.note);
@@ -269,25 +323,40 @@ public class NoteEditor extends Activity {
             });
         }
 
-        // Wire quick-insert accessory bar actions
-        View quickTag = findViewById(R.id.btn_quick_tag);
-        if (quickTag != null) {
-            quickTag.setOnClickListener(new View.OnClickListener() {
+        // Wire header multi-tag add button click
+        if (mAddTagButton != null) {
+            mAddTagButton.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    insertTagAtCursor();
+                    showTagDialog();
                 }
             });
         }
-        View quickTime = findViewById(R.id.btn_quick_time);
-        if (quickTime != null) {
-            quickTime.setOnClickListener(new View.OnClickListener() {
+
+        // Wire WYSIWYG rich-text and block format bar actions
+        wireFormatToggle(mBtnFormatHeading, RichTextSpanHelper.TYPE_HEADING);
+        wireFormatToggle(mBtnFormatBold, RichTextSpanHelper.TYPE_BOLD);
+        wireFormatToggle(mBtnFormatItalic, RichTextSpanHelper.TYPE_ITALIC);
+        wireFormatToggle(mBtnFormatUnderline, RichTextSpanHelper.TYPE_UNDERLINE);
+        wireFormatToggle(mBtnFormatHighlight, RichTextSpanHelper.TYPE_HIGHLIGHT);
+
+        if (mBtnFormatBullet != null) {
+            mBtnFormatBullet.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    insertTimeAtCursor();
+                    toggleCurrentLineBullet();
                 }
             });
         }
+        if (mBtnFormatNumber != null) {
+            mBtnFormatNumber.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toggleCurrentLineNumbered();
+                }
+            });
+        }
+
         View quickDivider = findViewById(R.id.btn_quick_divider);
         if (quickDivider != null) {
             quickDivider.setOnClickListener(new View.OnClickListener() {
@@ -307,6 +376,20 @@ public class NoteEditor extends Activity {
             });
         }
 
+        // Sync format toggle states when user moves cursor or changes selection
+        if (mText instanceof LinedEditText) {
+            ((LinedEditText) mText).setOnSelectionChangedListener(
+                    new LinedEditText.OnSelectionChangedListener() {
+                        @Override
+                        public void onSelectionChanged(int selStart, int selEnd) {
+                            if (!mIsTextChanging && !mIsHandlingTodoTextChange) {
+                                mPendingTypingStyles.clear();
+                                syncFormatButtonStates();
+                            }
+                        }
+                    });
+        }
+
         // Support tapping on the ☐ or ☑ symbol at the start of a line to toggle completion
         mText.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -315,13 +398,15 @@ public class NoteEditor extends Activity {
             }
         });
 
-        // Real-time metadata update + smart Todo Enter continuation + strikethrough styling
+        // Real-time metadata update + smart list/Todo Enter continuation + pending typing styles
         TextWatcher editorWatcher = new TextWatcher() {
             private int mInsertedStart = -1;
             private int mInsertedCount = 0;
 
             @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                mIsTextChanging = true;
+            }
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -333,18 +418,26 @@ public class NoteEditor extends Activity {
             @Override
             public void afterTextChanged(Editable s) {
                 if (mIsHandlingTodoTextChange) {
+                    mIsTextChanging = false;
                     return;
                 }
                 mIsHandlingTodoTextChange = true;
                 try {
-                    if (mInsertedCount == 1 && mInsertedStart >= 0 && mInsertedStart < s.length()
-                            && s.charAt(mInsertedStart) == '\n') {
+                    boolean isNewline = (mInsertedCount == 1 && mInsertedStart >= 0
+                            && mInsertedStart < s.length()
+                            && s.charAt(mInsertedStart) == '\n');
+                    if (isNewline) {
                         handleTodoAutoContinuationOnNewline(s, mInsertedStart);
+                    } else if (mInsertedCount > 0 && !mPendingTypingStyles.isEmpty()) {
+                        RichTextSpanHelper.applyPendingTypingStyles(
+                                s, mInsertedStart, mInsertedCount, mPendingTypingStyles);
                     }
                     applyTodoCompletedSpans(s);
                 } finally {
                     mIsHandlingTodoTextChange = false;
+                    mIsTextChanging = false;
                 }
+                syncFormatButtonStates();
             }
         };
         mText.addTextChangedListener(editorWatcher);
@@ -362,6 +455,8 @@ public class NoteEditor extends Activity {
             if (savedInstanceState.containsKey(ORIGINAL_STATUS)) {
                 mOriginalStatus = savedInstanceState.getInt(ORIGINAL_STATUS);
             }
+            mOriginalTags = savedInstanceState.getString(ORIGINAL_TAGS);
+            mOriginalStyleSpans = savedInstanceState.getString(ORIGINAL_STYLE_SPANS);
         }
     }
 
@@ -414,30 +509,110 @@ public class NoteEditor extends Activity {
         TodoHelper.applyTodoCompletedSpans(editable);
     }
 
-    private void insertTagAtCursor() {
-        if (mText == null || mText.getText() == null) return;
-        int selStart = Math.max(0, mText.getSelectionStart());
-        int selEnd = Math.max(0, mText.getSelectionEnd());
-        int start = Math.min(selStart, selEnd);
-        int end = Math.max(selStart, selEnd);
-        String insertStr = " #";
-        if (start == 0 || (start > 0 && mText.getText().charAt(start - 1) == '\n')) {
-            insertStr = "#";
+    private void wireFormatToggle(TextView button, final String styleType) {
+        if (button == null) {
+            return;
         }
-        mText.getText().replace(start, end, insertStr);
-        mText.setSelection(start + insertStr.length());
+        button.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleRichStyle(styleType);
+            }
+        });
     }
 
-    private void insertTimeAtCursor() {
-        if (mText == null || mText.getText() == null) return;
+    /**
+     * Toggles a WYSIWYG rich-text style (heading, bold, italic, underline, or highlight)
+     * on the active selection, or updates pending typing style at a collapsed cursor.
+     */
+    public void toggleRichStyle(String type) {
+        if (mText == null || mText.getText() == null || type == null) {
+            return;
+        }
+        Editable editable = mText.getText();
         int selStart = Math.max(0, mText.getSelectionStart());
         int selEnd = Math.max(0, mText.getSelectionEnd());
         int start = Math.min(selStart, selEnd);
         int end = Math.max(selStart, selEnd);
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault());
-        String timeStr = sdf.format(new Date());
-        mText.getText().replace(start, end, timeStr);
-        mText.setSelection(start + timeStr.length());
+
+        if (RichTextSpanHelper.TYPE_HEADING.equals(type)) {
+            RichTextSpanHelper.toggleHeadingOnLines(editable, start, end);
+        } else if (start == end) {
+            if (mPendingTypingStyles.contains(type)) {
+                mPendingTypingStyles.remove(type);
+                RichTextSpanHelper.stopContinuingSpanAtCursor(editable, start, type);
+            } else if (RichTextSpanHelper.isStyleActive(editable, start, start, type)) {
+                RichTextSpanHelper.stopContinuingSpanAtCursor(editable, start, type);
+            } else {
+                mPendingTypingStyles.add(type);
+            }
+        } else {
+            RichTextSpanHelper.toggleInlineStyle(editable, start, end, type);
+        }
+        syncFormatButtonStates();
+    }
+
+    /**
+     * Updates the selected visual state of WYSIWYG format toolbar buttons
+     * to match the current cursor position or selection range.
+     */
+    private void syncFormatButtonStates() {
+        if (mText == null || mText.getText() == null) {
+            return;
+        }
+        Editable editable = mText.getText();
+        int selStart = Math.max(0, mText.getSelectionStart());
+        int selEnd = Math.max(0, mText.getSelectionEnd());
+        int start = Math.min(selStart, selEnd);
+        int end = Math.max(selStart, selEnd);
+
+        syncSingleFormatButton(mBtnFormatHeading, editable, start, end, RichTextSpanHelper.TYPE_HEADING);
+        syncSingleFormatButton(mBtnFormatBold, editable, start, end, RichTextSpanHelper.TYPE_BOLD);
+        syncSingleFormatButton(mBtnFormatItalic, editable, start, end, RichTextSpanHelper.TYPE_ITALIC);
+        syncSingleFormatButton(mBtnFormatUnderline, editable, start, end, RichTextSpanHelper.TYPE_UNDERLINE);
+        syncSingleFormatButton(mBtnFormatHighlight, editable, start, end, RichTextSpanHelper.TYPE_HIGHLIGHT);
+    }
+
+    private void syncSingleFormatButton(TextView btn, Editable editable,
+                                        int start, int end, String type) {
+        if (btn == null) {
+            return;
+        }
+        boolean active = mPendingTypingStyles.contains(type)
+                || RichTextSpanHelper.isStyleActive(editable, start, end, type);
+        btn.setSelected(active);
+    }
+
+    /**
+     * Toggles the bullet list prefix ("• ") on the current cursor line.
+     */
+    public void toggleCurrentLineBullet() {
+        if (mText == null || mText.getText() == null) {
+            return;
+        }
+        mIsHandlingTodoTextChange = true;
+        try {
+            TodoHelper.toggleCurrentLineBullet(mText);
+        } finally {
+            mIsHandlingTodoTextChange = false;
+        }
+        updateMetaBar();
+    }
+
+    /**
+     * Toggles the numbered list prefix ("1. ") on the current cursor line.
+     */
+    public void toggleCurrentLineNumbered() {
+        if (mText == null || mText.getText() == null) {
+            return;
+        }
+        mIsHandlingTodoTextChange = true;
+        try {
+            TodoHelper.toggleCurrentLineNumbered(mText);
+        } finally {
+            mIsHandlingTodoTextChange = false;
+        }
+        updateMetaBar();
     }
 
     private void insertDividerAtCursor() {
@@ -458,8 +633,28 @@ public class NoteEditor extends Activity {
             noteId = ContentUris.parseId(mUri);
         } catch (Exception ignored) {}
         String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
-        String body = (mText != null) ? mText.getText().toString() : "";
-        NoteShareHelper.shareNoteAsImage(this, noteId, title, body, mCurrentCategory, mCurrentColor, mLastModifiedTime);
+        String body = (mText != null && mText.getText() != null) ? mText.getText().toString() : "";
+        String tagsCsv = TagHelper.serializeTags(mCurrentTags);
+        String styleSpansJson = (mText != null && mText.getText() != null)
+                ? RichTextSpanHelper.serializeSpans(mText.getText())
+                : "";
+
+        File file = NoteCardRenderer.saveNoteCardToCache(this, noteId, title, body,
+                mCurrentCategory, mCurrentColor, mLastModifiedTime, tagsCsv, styleSpansJson);
+        if (file == null || !file.exists()) {
+            Toast.makeText(this, R.string.share_image_fallback_toast, Toast.LENGTH_SHORT).show();
+            NoteShareHelper.sharePlainText(this, title, body, mCurrentCategory);
+            return;
+        }
+
+        Uri shareUri = ContentUris.withAppendedId(NotePad.Notes.CONTENT_SHARE_IMAGE_URI_BASE, noteId);
+        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+        shareIntent.setType("image/png");
+        shareIntent.putExtra(Intent.EXTRA_STREAM, shareUri);
+        shareIntent.putExtra(Intent.EXTRA_SUBJECT,
+                (title.length() > 0) ? title : getString(R.string.share_image_subject_default));
+        shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        startActivity(Intent.createChooser(shareIntent, getString(R.string.share_image_chooser_title)));
     }
 
     /**
@@ -485,6 +680,151 @@ public class NoteEditor extends Activity {
             } else {
                 mCategoryChip.setText(R.string.category_add_chip);
             }
+        }
+    }
+
+    /**
+     * Renders removable "#tag ×" pills and the "+ 标签" trigger button inside the header tag bar.
+     */
+    private void renderTagBar() {
+        if (mEditorTagBar == null) {
+            return;
+        }
+        mEditorTagBar.removeAllViews();
+        float density = getResources().getDisplayMetrics().density;
+        int hPad = (int) (10 * density);
+        int heightPx = (int) (26 * density);
+        int rightMargin = (int) (6 * density);
+        boolean isTrashed = (mCurrentStatus == NotePad.Notes.STATUS_TRASHED);
+
+        for (final String tag : mCurrentTags) {
+            TextView pill = new TextView(this);
+            pill.setText(String.format(getString(R.string.editor_tag_pill_format), tag));
+            pill.setBackgroundResource(R.drawable.bg_tag_pill);
+            pill.setTextColor(0xFF1E293B);
+            pill.setTextSize(11);
+            pill.setGravity(Gravity.CENTER);
+            pill.setPadding(hPad, 0, hPad, 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, heightPx);
+            lp.rightMargin = rightMargin;
+            if (!isTrashed) {
+                pill.setClickable(true);
+                pill.setFocusable(true);
+                pill.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        mCurrentTags.remove(tag);
+                        renderTagBar();
+                        saveCurrentMetadata();
+                    }
+                });
+            }
+            mEditorTagBar.addView(pill, lp);
+        }
+
+        if (mAddTagButton != null) {
+            mAddTagButton.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
+            mEditorTagBar.addView(mAddTagButton);
+        }
+    }
+
+    /**
+     * Shows a dialog allowing the user to type comma-separated tags or toggle existing tags.
+     */
+    void showTagDialog() {
+        final List<String> existingTags = TagHelper.queryDistinctTags(getContentResolver());
+        float density = getResources().getDisplayMetrics().density;
+
+        LinearLayout dialogView = new LinearLayout(this);
+        dialogView.setOrientation(LinearLayout.VERTICAL);
+        int pHorizontal = (int) (20 * density);
+        int pVertical = (int) (12 * density);
+        dialogView.setPadding(pHorizontal, pVertical, pHorizontal, pVertical);
+
+        final EditText input = new EditText(this);
+        input.setHint(R.string.dialog_tags_hint);
+        input.setSingleLine(true);
+        dialogView.addView(input);
+
+        final List<CheckBox> checkBoxes = new ArrayList<CheckBox>();
+        if (!existingTags.isEmpty()) {
+            TextView label = new TextView(this);
+            label.setText(R.string.dialog_tags_existing);
+            label.setTextSize(12);
+            label.setTextColor(0xFF64748B);
+            LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lpLabel.topMargin = (int) (12 * density);
+            lpLabel.bottomMargin = (int) (6 * density);
+            dialogView.addView(label, lpLabel);
+
+            ScrollView scroll = new ScrollView(this);
+            LinearLayout listLayout = new LinearLayout(this);
+            listLayout.setOrientation(LinearLayout.VERTICAL);
+            for (String existingTag : existingTags) {
+                CheckBox cb = new CheckBox(this);
+                cb.setText("#" + existingTag);
+                cb.setTag(existingTag);
+                cb.setChecked(mCurrentTags.contains(existingTag));
+                cb.setTextSize(14);
+                listLayout.addView(cb);
+                checkBoxes.add(cb);
+            }
+            scroll.addView(listLayout);
+            LinearLayout.LayoutParams lpScroll = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (existingTags.size() > 5) ? (int) (180 * density) : LinearLayout.LayoutParams.WRAP_CONTENT);
+            dialogView.addView(scroll, lpScroll);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.dialog_tags_title)
+                .setView(dialogView)
+                .setPositiveButton(R.string.button_ok, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        List<String> combined = new ArrayList<String>();
+                        if (checkBoxes.isEmpty()) {
+                            combined.addAll(mCurrentTags);
+                        } else {
+                            for (CheckBox cb : checkBoxes) {
+                                if (cb.isChecked() && cb.getTag() instanceof String) {
+                                    combined.add((String) cb.getTag());
+                                }
+                            }
+                            for (String current : mCurrentTags) {
+                                if (!existingTags.contains(current)) {
+                                    combined.add(current);
+                                }
+                            }
+                        }
+                        combined.addAll(TagHelper.parseTags(input.getText().toString()));
+                        mCurrentTags = TagHelper.normalizeTags(combined);
+                        renderTagBar();
+                        saveCurrentMetadata();
+                    }
+                })
+                .setNeutralButton(R.string.dialog_tags_clear, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        mCurrentTags.clear();
+                        renderTagBar();
+                        saveCurrentMetadata();
+                    }
+                })
+                .setNegativeButton(R.string.dialog_delete_cancel, null)
+                .show();
+    }
+
+    /**
+     * Persists current note text, title, category, tags, and style spans immediately.
+     */
+    private void saveCurrentMetadata() {
+        if (mUri != null) {
+            String text = (mText != null && mText.getText() != null) ? mText.getText().toString() : "";
+            String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : null;
+            updateNote(text, (title != null && title.length() > 0) ? title : null);
         }
     }
 
@@ -600,22 +940,42 @@ public class NoteEditor extends Activity {
                 setTitle(getText(R.string.title_create));
             }
 
-            // Populate inline title
-            String defaultUntitled = Resources.getSystem().getString(android.R.string.untitled);
-            if (mState == STATE_INSERT && (title == null || title.equals(defaultUntitled))) {
-                mTitleText.setText("");
-            } else if (title != null) {
-                mTitleText.setText(title);
-                mTitleText.setSelection(mTitleText.getText().length());
-            }
-
-            // Populate note content
             String note = mCursor.getString(COLUMN_INDEX_NOTE);
             if (note == null) {
                 note = "";
             }
-            mText.setTextKeepState(note);
-            applyTodoCompletedSpans(mText.getText());
+            String tagsCsv = mCursor.getString(COLUMN_INDEX_TAGS);
+            if (tagsCsv == null) {
+                tagsCsv = "";
+            }
+            String styleSpansJson = mCursor.getString(COLUMN_INDEX_STYLE_SPANS);
+            if (styleSpansJson == null) {
+                styleSpansJson = "";
+            }
+
+            if (!mHasLoadedFromCursor) {
+                // Populate inline title
+                String defaultUntitled = Resources.getSystem().getString(android.R.string.untitled);
+                if (mState == STATE_INSERT && (title == null || title.equals(defaultUntitled))) {
+                    mTitleText.setText("");
+                } else if (title != null) {
+                    mTitleText.setText(title);
+                    mTitleText.setSelection(mTitleText.getText().length());
+                }
+
+                // Populate note content and apply rich-text spans before todo completion spans
+                mIsHandlingTodoTextChange = true;
+                try {
+                    mText.setTextKeepState(note);
+                    RichTextSpanHelper.applySpans(mText.getText(), styleSpansJson);
+                    applyTodoCompletedSpans(mText.getText());
+                } finally {
+                    mIsHandlingTodoTextChange = false;
+                }
+
+                mCurrentTags = TagHelper.parseTags(tagsCsv);
+                mHasLoadedFromCursor = true;
+            }
 
             if (mOriginalContent == null) {
                 mOriginalContent = note;
@@ -632,10 +992,18 @@ public class NoteEditor extends Activity {
             if (mOriginalPinned == null) {
                 mOriginalPinned = dbPinned;
             }
+            if (mOriginalTags == null) {
+                mOriginalTags = TagHelper.serializeTags(mCurrentTags);
+            }
+            if (mOriginalStyleSpans == null) {
+                mOriginalStyleSpans = styleSpansJson;
+            }
             mOriginalStatus = dbStatus;
 
             updateCategoryChip();
+            renderTagBar();
             updateMetaBar();
+            syncFormatButtonStates();
             applyReadOnlyForTrashedNote();
             invalidateOptionsMenu();
         } else {
@@ -654,6 +1022,9 @@ public class NoteEditor extends Activity {
         }
         if (mCategoryChip != null) {
             mCategoryChip.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
+        }
+        if (mAddTagButton != null) {
+            mAddTagButton.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
         }
         if (mTitleText != null) {
             mTitleText.setFocusable(!isTrashed);
@@ -679,6 +1050,8 @@ public class NoteEditor extends Activity {
             outState.putInt(ORIGINAL_PINNED, mOriginalPinned);
         }
         outState.putInt(ORIGINAL_STATUS, mOriginalStatus);
+        outState.putString(ORIGINAL_TAGS, mOriginalTags);
+        outState.putString(ORIGINAL_STYLE_SPANS, mOriginalStyleSpans);
     }
 
     @Override
@@ -692,8 +1065,9 @@ public class NoteEditor extends Activity {
             String text = mText.getText().toString();
             String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
             int totalLength = text.length() + title.length();
+            boolean hasTags = !mCurrentTags.isEmpty();
 
-            if (isFinishing() && (totalLength == 0) && !mExplicitSave) {
+            if (isFinishing() && (totalLength == 0) && !hasTags && !mExplicitSave) {
                 setResult(RESULT_CANCELED);
                 deleteNote();
                 Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show();
@@ -780,12 +1154,22 @@ public class NoteEditor extends Activity {
                 int savedColor = mCursor.isNull(COLUMN_INDEX_COLOR)
                         ? COLOR_PAPER_WHITE
                         : mCursor.getInt(COLUMN_INDEX_COLOR);
+                String savedTags = mCursor.getString(COLUMN_INDEX_TAGS);
+                if (savedTags == null) {
+                    savedTags = "";
+                }
+                String savedSpans = mCursor.getString(COLUMN_INDEX_STYLE_SPANS);
+                if (savedSpans == null) {
+                    savedSpans = "";
+                }
 
                 boolean noteSame = (savedNote != null && savedNote.equals(currentNote));
                 boolean titleSame = (savedTitle != null && savedTitle.equals(currentTitle));
                 boolean catSame = savedCat.equals(mCurrentCategory != null ? mCurrentCategory : "");
                 boolean colorSame = (savedColor == mCurrentColor);
-                revertItem.setVisible(!(noteSame && titleSame && catSame && colorSame));
+                boolean tagsSame = savedTags.equals(TagHelper.serializeTags(mCurrentTags));
+                boolean spansSame = savedSpans.equals(RichTextSpanHelper.serializeSpans(mText.getText()));
+                revertItem.setVisible(!(noteSame && titleSame && catSame && colorSame && tagsSame && spansSame));
             }
         }
         return super.onPrepareOptionsMenu(menu);
@@ -802,7 +1186,8 @@ public class NoteEditor extends Activity {
             String text = mText.getText().toString();
             String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
             int totalLength = text.length() + title.length();
-            if (totalLength == 0 && !mExplicitSave) {
+            boolean hasTags = !mCurrentTags.isEmpty();
+            if (totalLength == 0 && !hasTags && !mExplicitSave) {
                 setResult(RESULT_CANCELED);
                 deleteNote();
                 Toast.makeText(this, R.string.nothing_to_save, Toast.LENGTH_SHORT).show();
@@ -1098,6 +1483,11 @@ public class NoteEditor extends Activity {
         }
 
         values.put(NotePad.Notes.COLUMN_NAME_NOTE, text);
+        values.put(NotePad.Notes.COLUMN_NAME_TAGS, TagHelper.serializeTags(mCurrentTags));
+        String serializedSpans = (mText != null && mText.getText() != null)
+                ? RichTextSpanHelper.serializeSpans(mText.getText())
+                : "";
+        values.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, serializedSpans);
 
         getContentResolver().update(
                 mUri,
@@ -1126,6 +1516,10 @@ public class NoteEditor extends Activity {
                     values.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, mOriginalPinned);
                 }
                 values.put(NotePad.Notes.COLUMN_NAME_STATUS, mOriginalStatus);
+                values.put(NotePad.Notes.COLUMN_NAME_TAGS,
+                        (mOriginalTags != null) ? mOriginalTags : "");
+                values.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS,
+                        (mOriginalStyleSpans != null) ? mOriginalStyleSpans : "");
                 getContentResolver().update(mUri, values, null, null);
             } else if (mState == STATE_INSERT) {
                 deleteNote();
@@ -1148,6 +1542,8 @@ public class NoteEditor extends Activity {
             }
             mCurrentCategory = "";
             updateCategoryChip();
+            mCurrentTags.clear();
+            renderTagBar();
         }
     }
 }

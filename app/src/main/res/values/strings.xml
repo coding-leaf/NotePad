@@ -207,8 +207,6 @@
     <string name="card_footer_format">NotePad  ·  %1$d 字</string>
     <string name="card_footer_truncated_suffix">  (已截断显示)</string>
     <string name="quick_insert_todo">☐ 待办</string>
-    <string name="quick_insert_tag"># 标签</string>
-    <string name="quick_insert_time">🕒 时间</string>
     <string name="quick_insert_divider">── 分割</string>
     <string name="quick_insert_image">🖼️ 长图</string>
 

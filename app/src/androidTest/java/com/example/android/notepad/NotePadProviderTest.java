@@ -25,14 +25,28 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.test.ProviderTestCase2;
 import android.test.mock.MockContentResolver;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.UnderlineSpan;
+import android.widget.EditText;
+
+import com.example.android.notepad.data.BackupRestoreHelper;
+import com.example.android.notepad.util.RichTextSpanHelper;
+import com.example.android.notepad.util.TagHelper;
+import com.example.android.notepad.util.TodoHelper;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.FileDescriptor;
 import java.io.FileNotFoundException;
 import java.io.FileReader;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.List;
 
 /**
  * This class tests the content provider for the Note Pad sample application.
@@ -749,6 +763,256 @@ public class NotePadProviderTest extends ProviderTestCase2<NotePadProvider> {
             }
         } finally {
             testImage.delete();
+        }
+    }
+
+    /**
+     * Tests upgrading SQLite schema from v5 to v6 adds tags and style_spans columns
+     * without data loss and defaults both to empty string "".
+     */
+    public void testDatabaseUpgradeV5ToV6PreservesDataAndDefaultsColumns() {
+        mDb.execSQL("DROP TABLE IF EXISTS " + NotePad.Notes.TABLE_NAME);
+        mDb.execSQL("CREATE TABLE " + NotePad.Notes.TABLE_NAME + " ("
+                + NotePad.Notes._ID + " INTEGER PRIMARY KEY,"
+                + NotePad.Notes.COLUMN_NAME_TITLE + " TEXT,"
+                + NotePad.Notes.COLUMN_NAME_NOTE + " TEXT,"
+                + NotePad.Notes.COLUMN_NAME_CREATE_DATE + " INTEGER,"
+                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " INTEGER,"
+                + NotePad.Notes.COLUMN_NAME_CATEGORY + " TEXT DEFAULT '',"
+                + NotePad.Notes.COLUMN_NAME_COLOR + " INTEGER DEFAULT -1,"
+                + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0,"
+                + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT 0"
+                + ");");
+
+        mDb.execSQL("INSERT INTO " + NotePad.Notes.TABLE_NAME + " ("
+                + NotePad.Notes.COLUMN_NAME_TITLE + ", "
+                + NotePad.Notes.COLUMN_NAME_NOTE + ", "
+                + NotePad.Notes.COLUMN_NAME_CREATE_DATE + ", "
+                + NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + ") VALUES ("
+                + "'SchemaV5Note', 'V5 body', 1000, 2000);");
+
+        getProvider().getOpenHelperForTest().onUpgrade(mDb, 5, 6);
+
+        Cursor cursor = mDb.rawQuery("SELECT "
+                + NotePad.Notes.COLUMN_NAME_TITLE + ", "
+                + NotePad.Notes.COLUMN_NAME_TAGS + ", "
+                + NotePad.Notes.COLUMN_NAME_STYLE_SPANS
+                + " FROM " + NotePad.Notes.TABLE_NAME, null);
+        assertNotNull(cursor);
+        try {
+            assertEquals(1, cursor.getCount());
+            assertTrue(cursor.moveToFirst());
+            assertEquals("SchemaV5Note", cursor.getString(0));
+            assertEquals("", cursor.getString(1));
+            assertEquals("", cursor.getString(2));
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * Tests tags and style_spans defaults on insert and round-trip update via ContentProvider.
+     */
+    public void testTagsAndStyleSpansCrudAndDefaults() {
+        ContentValues initial = new ContentValues();
+        initial.put(NotePad.Notes.COLUMN_NAME_TITLE, "RichNote");
+        initial.put(NotePad.Notes.COLUMN_NAME_NOTE, "Hello world");
+        Uri uri = mMockResolver.insert(NotePad.Notes.CONTENT_URI, initial);
+        assertNotNull(uri);
+
+        Cursor c = mMockResolver.query(uri, new String[] {
+                NotePad.Notes.COLUMN_NAME_TAGS,
+                NotePad.Notes.COLUMN_NAME_STYLE_SPANS
+        }, null, null, null);
+        assertNotNull(c);
+        try {
+            assertTrue(c.moveToFirst());
+            assertEquals("", c.getString(0));
+            assertEquals("", c.getString(1));
+        } finally {
+            c.close();
+        }
+
+        ContentValues update = new ContentValues();
+        update.put(NotePad.Notes.COLUMN_NAME_TAGS, "work,ideas");
+        update.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, "[{\"s\":0,\"e\":5,\"t\":\"B\"}]");
+        assertEquals(1, mMockResolver.update(uri, update, null, null));
+
+        c = mMockResolver.query(uri, new String[] {
+                NotePad.Notes.COLUMN_NAME_TAGS,
+                NotePad.Notes.COLUMN_NAME_STYLE_SPANS
+        }, null, null, null);
+        assertNotNull(c);
+        try {
+            assertTrue(c.moveToFirst());
+            assertEquals("work,ideas", c.getString(0));
+            assertEquals("[{\"s\":0,\"e\":5,\"t\":\"B\"}]", c.getString(1));
+        } finally {
+            c.close();
+        }
+    }
+
+    /**
+     * Tests TagHelper normalization, formatting, distinct query, and exact SQL boundary matching.
+     */
+    public void testTagHelperNormalizationAndExactBoundaryFilter() {
+        List<String> normalized = TagHelper.normalizeTags(
+                Arrays.asList(" #工作 ", "工作\n计划，#灵感", "工作", "  #  "));
+        assertEquals(3, normalized.size());
+        assertEquals("工作", normalized.get(0));
+        assertEquals("工作 计划", normalized.get(1));
+        assertEquals("灵感", normalized.get(2));
+        assertEquals("工作,工作 计划,灵感", TagHelper.serializeTags(normalized));
+        assertEquals("#工作  #工作 计划 +1",
+                TagHelper.formatTagsForDisplay("工作,工作 计划,灵感", 2));
+
+        ContentValues vExact = new ContentValues();
+        vExact.put(NotePad.Notes.COLUMN_NAME_TITLE, "ExactTagNote");
+        vExact.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body 1");
+        vExact.put(NotePad.Notes.COLUMN_NAME_TAGS, "工作,生活");
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, vExact);
+
+        ContentValues vPrefix = new ContentValues();
+        vPrefix.put(NotePad.Notes.COLUMN_NAME_TITLE, "PrefixTagNote");
+        vPrefix.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body 2");
+        vPrefix.put(NotePad.Notes.COLUMN_NAME_TAGS, "工作计划");
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, vPrefix);
+
+        Cursor filtered = mMockResolver.query(
+                NotePad.Notes.CONTENT_URI,
+                new String[] { NotePad.Notes.COLUMN_NAME_TITLE },
+                TagHelper.buildExactTagSelection(),
+                new String[] { TagHelper.buildExactTagSelectionArg("工作") },
+                null
+        );
+        assertNotNull(filtered);
+        try {
+            assertEquals(1, filtered.getCount());
+            assertTrue(filtered.moveToFirst());
+            assertEquals("ExactTagNote", filtered.getString(0));
+        } finally {
+            filtered.close();
+        }
+
+        List<String> distinct = TagHelper.queryDistinctTags(mMockResolver);
+        assertTrue(distinct.contains("工作"));
+        assertTrue(distinct.contains("生活"));
+        assertTrue(distinct.contains("工作计划"));
+    }
+
+    /**
+     * Tests RichTextSpanHelper serialization, splitting, clamping, and IME UnderlineSpan exclusion.
+     */
+    public void testRichTextSpanHelperRoundTripSplittingAndImeExclusion() {
+        SpannableStringBuilder ssb = new SpannableStringBuilder("Hello Rich World");
+        RichTextSpanHelper.toggleInlineStyle(ssb, 0, 10, RichTextSpanHelper.TYPE_BOLD);
+        assertTrue(RichTextSpanHelper.isStyleActive(ssb, 0, 10, RichTextSpanHelper.TYPE_BOLD));
+
+        // Un-toggle middle sub-range [5, 6) -> splits into [0, 5) and [6, 10)
+        RichTextSpanHelper.toggleInlineStyle(ssb, 5, 6, RichTextSpanHelper.TYPE_BOLD);
+        assertTrue(RichTextSpanHelper.isStyleActive(ssb, 0, 5, RichTextSpanHelper.TYPE_BOLD));
+        assertFalse(RichTextSpanHelper.isStyleActive(ssb, 5, 6, RichTextSpanHelper.TYPE_BOLD));
+        assertTrue(RichTextSpanHelper.isStyleActive(ssb, 6, 10, RichTextSpanHelper.TYPE_BOLD));
+
+        // Attach raw IME composing UnderlineSpan -> must NOT be serialized
+        ssb.setSpan(new UnderlineSpan(), 11, 16,
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE | Spanned.SPAN_COMPOSING);
+        // Attach user RichUnderlineSpan -> MUST be serialized
+        RichTextSpanHelper.toggleInlineStyle(ssb, 6, 10, RichTextSpanHelper.TYPE_UNDERLINE);
+
+        String json = RichTextSpanHelper.serializeSpans(ssb);
+        assertTrue(json.contains("\"t\":\"B\""));
+        assertTrue(json.contains("\"t\":\"U\""));
+        assertFalse(json.contains("\"s\":11"));
+
+        // Round-trip into a fresh SpannableStringBuilder
+        SpannableStringBuilder restored = new SpannableStringBuilder("Hello Rich World");
+        RichTextSpanHelper.applySpans(restored, json);
+        assertTrue(RichTextSpanHelper.isStyleActive(restored, 0, 5, RichTextSpanHelper.TYPE_BOLD));
+        assertFalse(RichTextSpanHelper.isStyleActive(restored, 5, 6, RichTextSpanHelper.TYPE_BOLD));
+        assertTrue(RichTextSpanHelper.isStyleActive(restored, 6, 10, RichTextSpanHelper.TYPE_BOLD));
+        assertTrue(RichTextSpanHelper.isStyleActive(restored, 6, 10, RichTextSpanHelper.TYPE_UNDERLINE));
+
+        // Malformed JSON and out-of-bounds clamping never crash
+        RichTextSpanHelper.applySpans(restored, "not-valid-json");
+        RichTextSpanHelper.applySpans(restored, "[{\"s\":-5,\"e\":999,\"t\":\"HL\"}]");
+        assertTrue(RichTextSpanHelper.isStyleActive(restored, 0, restored.length(),
+                RichTextSpanHelper.TYPE_HIGHLIGHT));
+    }
+
+    /**
+     * Tests TodoHelper bullet/numbered list toggling, Enter continuation, and span isolation.
+     */
+    public void testTodoHelperListsContinuationAndSpanIsolation() {
+        EditText editText = new EditText(getContext());
+        editText.setText("First item");
+        editText.setSelection(0);
+
+        TodoHelper.toggleCurrentLineBullet(editText);
+        assertEquals("• First item", editText.getText().toString());
+
+        // Mutual exclusion: switching bullet -> numbered replaces prefix cleanly
+        TodoHelper.toggleCurrentLineNumbered(editText);
+        assertEquals("1. First item", editText.getText().toString());
+
+        // Enter continuation increments 1. -> 2.
+        editText.getText().append("\n");
+        int nlPos = editText.getText().toString().indexOf('\n');
+        TodoHelper.handleTodoAutoContinuationOnNewline(editText, editText.getText(), nlPos);
+        assertEquals("1. First item\n2. ", editText.getText().toString());
+
+        // Enter on empty "2. " exits numbered list
+        editText.getText().append("\n");
+        int secondNl = editText.getText().toString().lastIndexOf('\n');
+        TodoHelper.handleTodoAutoContinuationOnNewline(editText, editText.getText(), secondNl);
+        assertEquals("1. First item\n", editText.getText().toString());
+
+        // Verify TodoHelper.applyTodoCompletedSpans preserves user RichBoldSpan
+        SpannableStringBuilder mixed = new SpannableStringBuilder("☑ Done bold task");
+        RichTextSpanHelper.toggleInlineStyle(mixed, 7, 11, RichTextSpanHelper.TYPE_BOLD);
+        TodoHelper.applyTodoCompletedSpans(mixed);
+        assertTrue(RichTextSpanHelper.isStyleActive(mixed, 7, 11, RichTextSpanHelper.TYPE_BOLD));
+        assertEquals(1, mixed.getSpans(0, mixed.length(),
+                TodoHelper.TodoStrikethroughSpan.class).length);
+    }
+
+    /**
+     * Tests BackupRestoreHelper v6 JSON export/import and legacy v5 JSON compatibility.
+     */
+    public void testBackupRestoreHelperV6AndLegacyCompatibility() throws Exception {
+        ContentValues v = new ContentValues();
+        v.put(NotePad.Notes.COLUMN_NAME_TITLE, "BackupV6");
+        v.put(NotePad.Notes.COLUMN_NAME_NOTE, "Formatted body");
+        v.put(NotePad.Notes.COLUMN_NAME_TAGS, "tagA,tagB");
+        v.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, "[{\"s\":0,\"e\":9,\"t\":\"B\"}]");
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, v);
+
+        String exported = BackupRestoreHelper.exportNotesToJsonString(mMockResolver);
+        JSONObject root = new JSONObject(exported);
+        assertEquals(6, root.getInt("version"));
+        JSONArray arr = root.getJSONArray("notes");
+        assertEquals(1, arr.length());
+        assertEquals("tagA,tagB", arr.getJSONObject(0).getString(NotePad.Notes.COLUMN_NAME_TAGS));
+
+        // Clear DB and restore v6 + legacy v5 JSON
+        mMockResolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+        assertEquals(1, BackupRestoreHelper.restoreNotesFromJsonString(mMockResolver, exported));
+
+        String legacyV5Json = "{\"version\":5,\"notes\":[{\"title\":\"LegacyV5\",\"note\":\"Plain\"}]}";
+        assertEquals(1, BackupRestoreHelper.restoreNotesFromJsonString(mMockResolver, legacyV5Json));
+
+        Cursor c = mMockResolver.query(NotePad.Notes.CONTENT_URI, new String[] {
+                NotePad.Notes.COLUMN_NAME_TITLE,
+                NotePad.Notes.COLUMN_NAME_TAGS,
+                NotePad.Notes.COLUMN_NAME_STYLE_SPANS
+        }, NotePad.Notes.COLUMN_NAME_TITLE + " = ?", new String[] { "LegacyV5" }, null);
+        assertNotNull(c);
+        try {
+            assertTrue(c.moveToFirst());
+            assertEquals("", c.getString(1));
+            assertEquals("", c.getString(2));
+        } finally {
+            c.close();
         }
     }
 

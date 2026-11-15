@@ -56,7 +56,9 @@ public final class BackupRestoreHelper {
             NotePad.Notes.COLUMN_NAME_CATEGORY,         // 5
             NotePad.Notes.COLUMN_NAME_COLOR,            // 6
             NotePad.Notes.COLUMN_NAME_IS_PINNED,        // 7
-            NotePad.Notes.COLUMN_NAME_STATUS            // 8
+            NotePad.Notes.COLUMN_NAME_STATUS,           // 8
+            NotePad.Notes.COLUMN_NAME_TAGS,             // 9
+            NotePad.Notes.COLUMN_NAME_STYLE_SPANS       // 10
     };
 
     private BackupRestoreHelper() {}
@@ -94,6 +96,10 @@ public final class BackupRestoreHelper {
                             cursor.isNull(7) ? 0 : cursor.getInt(7));
                     obj.put(NotePad.Notes.COLUMN_NAME_STATUS,
                             cursor.isNull(8) ? NotePad.Notes.STATUS_ACTIVE : cursor.getInt(8));
+                    obj.put(NotePad.Notes.COLUMN_NAME_TAGS,
+                            cursor.isNull(9) ? "" : cursor.getString(9));
+                    obj.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS,
+                            cursor.isNull(10) ? "" : cursor.getString(10));
                     notesArray.put(obj);
                 }
             } finally {
@@ -102,7 +108,7 @@ public final class BackupRestoreHelper {
         }
 
         JSONObject root = new JSONObject();
-        root.put("version", 5);
+        root.put("version", 6);
         root.put("exportedAt", System.currentTimeMillis());
         root.put("notes", notesArray);
         return root.toString(2);
@@ -167,6 +173,8 @@ public final class BackupRestoreHelper {
                 int isPinned = item.optInt(NotePad.Notes.COLUMN_NAME_IS_PINNED, 0);
                 int status = item.optInt(NotePad.Notes.COLUMN_NAME_STATUS,
                         NotePad.Notes.STATUS_ACTIVE);
+                String tags = item.optString(NotePad.Notes.COLUMN_NAME_TAGS, "");
+                String styleSpans = item.optString(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, "");
 
                 ContentValues values = new ContentValues();
                 values.put(NotePad.Notes.COLUMN_NAME_TITLE, title);
@@ -177,6 +185,8 @@ public final class BackupRestoreHelper {
                 values.put(NotePad.Notes.COLUMN_NAME_COLOR, color);
                 values.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, isPinned);
                 values.put(NotePad.Notes.COLUMN_NAME_STATUS, status);
+                values.put(NotePad.Notes.COLUMN_NAME_TAGS, tags);
+                values.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, styleSpans);
 
                 // Check if a note with the same creation date and title already exists
                 Cursor existing = resolver.query(

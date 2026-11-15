@@ -52,6 +52,7 @@ import com.example.android.notepad.data.BackupRestoreHelper;
 import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.util.NoteShareHelper;
 import com.example.android.notepad.util.SearchHighlightHelper;
+import com.example.android.notepad.util.TagHelper;
 import com.example.android.notepad.util.TodoHelper;
 import com.example.android.notepad.widget.BatchActionBarView;
 import com.example.android.notepad.widget.InsightsHeatmapDialog;
@@ -92,7 +93,8 @@ public class NotesList extends ListActivity {
             NotePad.Notes.COLUMN_NAME_CATEGORY,         // 4
             NotePad.Notes.COLUMN_NAME_COLOR,            // 5
             NotePad.Notes.COLUMN_NAME_IS_PINNED,        // 6
-            NotePad.Notes.COLUMN_NAME_STATUS            // 7
+            NotePad.Notes.COLUMN_NAME_STATUS,           // 7
+            NotePad.Notes.COLUMN_NAME_TAGS              // 8
     };
 
     /** The index of the columns */
@@ -104,11 +106,15 @@ public class NotesList extends ListActivity {
     private static final int COLUMN_INDEX_COLOR = 5;
     private static final int COLUMN_INDEX_IS_PINNED = 6;
     private static final int COLUMN_INDEX_STATUS = 7;
+    private static final int COLUMN_INDEX_TAGS = 8;
+
+    private static final String STATE_SELECTED_TAG = "selected_tag";
 
     private SimpleCursorAdapter mAdapter;
     private int mCurrentWorkspace = WORKSPACE_ACTIVE;
     private String mCurrentFilter = null;
     private String mCurrentCategory = null; // null = all, "" = uncategorized, non-empty = specific
+    private String mSelectedTag = null; // null = all tags
     private String mSecondarySortOrder = NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " DESC";
 
     // Heatmap filter range (0 = inactive)
@@ -167,6 +173,9 @@ public class NotesList extends ListActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            mSelectedTag = savedInstanceState.getString(STATE_SELECTED_TAG);
+        }
         setContentView(R.layout.notes_list);
         setDefaultKeyMode(DEFAULT_KEYS_SHORTCUT);
 
@@ -197,6 +206,7 @@ public class NotesList extends ListActivity {
                 @Override
                 public void onClick(View v) {
                     mCurrentCategory = null;
+                    mSelectedTag = null;
                     switchWorkspace(WORKSPACE_ACTIVE);
                 }
             });
@@ -311,6 +321,9 @@ public class NotesList extends ListActivity {
                 final String noteTitle = cursor.getString(COLUMN_INDEX_TITLE);
                 final String rawNote = cursor.getString(COLUMN_INDEX_NOTE);
                 final String category = cursor.getString(COLUMN_INDEX_CATEGORY);
+                final String tagsCsv = cursor.isNull(COLUMN_INDEX_TAGS)
+                        ? ""
+                        : cursor.getString(COLUMN_INDEX_TAGS);
                 final int noteColor = cursor.isNull(COLUMN_INDEX_COLOR)
                         ? NotePad.Notes.COLOR_DEFAULT_WHITE
                         : cursor.getInt(COLUMN_INDEX_COLOR);
@@ -463,6 +476,37 @@ public class NotesList extends ListActivity {
                     }
                 }
 
+                // Structured tags badge (keep non-focusable so ListView.onListItemClick works)
+                TextView tagsBadge = (TextView) view.findViewById(R.id.text_tags_badge);
+                if (tagsBadge != null) {
+                    String formattedTags = TagHelper.formatTagsForDisplay(tagsCsv, 2);
+                    if (formattedTags.length() > 0) {
+                        tagsBadge.setText(formattedTags);
+                        tagsBadge.setVisibility(View.VISIBLE);
+                        final List<String> parsedTags = TagHelper.parseTags(tagsCsv);
+                        tagsBadge.setOnClickListener(new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                if (mIsBatchMode) {
+                                    toggleItemSelection(noteId);
+                                    return;
+                                }
+                                if (!parsedTags.isEmpty()) {
+                                    String firstTag = parsedTags.get(0);
+                                    setTagFilter(firstTag.equals(mSelectedTag) ? null : firstTag);
+                                }
+                            }
+                        });
+                        tagsBadge.setFocusable(false);
+                        tagsBadge.setFocusableInTouchMode(false);
+                    } else {
+                        tagsBadge.setOnClickListener(null);
+                        tagsBadge.setFocusable(false);
+                        tagsBadge.setFocusableInTouchMode(false);
+                        tagsBadge.setVisibility(View.GONE);
+                    }
+                }
+
                 // Right-side pin button (strict non-focusable invariant)
                 if (btnPin != null && btnPin.getVisibility() == View.VISIBLE) {
                     btnPin.setImageResource(isPinned
@@ -490,6 +534,14 @@ public class NotesList extends ListActivity {
         refreshCategoryFilterBar();
         performQuery(mCurrentFilter);
         updateNavigationAndTitle();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (mSelectedTag != null) {
+            outState.putString(STATE_SELECTED_TAG, mSelectedTag);
+        }
     }
 
     @Override
@@ -647,7 +699,11 @@ public class NotesList extends ListActivity {
             if (mFabAdd != null) mFabAdd.setVisibility(mIsBatchMode ? View.GONE : View.VISIBLE);
 
             if (mCurrentCategory == null) {
-                setTitle(R.string.title_notes_list);
+                if (mSelectedTag != null && mSelectedTag.length() > 0) {
+                    setTitle(getString(R.string.filter_tag_title_format, mSelectedTag));
+                } else {
+                    setTitle(R.string.title_notes_list);
+                }
             } else if (mCurrentCategory.length() == 0) {
                 setTitle(R.string.filter_category_uncategorized);
             } else {
@@ -702,6 +758,85 @@ public class NotesList extends ListActivity {
 
         // "Uncategorized" capsule
         addCategoryChip(getString(R.string.filter_category_uncategorized), "");
+
+        // Structured #tag filter chips (only appended when tags exist or a tag filter is active)
+        List<String> distinctTags = TagHelper.queryDistinctTags(getContentResolver());
+        if (mSelectedTag != null && mSelectedTag.length() > 0 && !distinctTags.contains(mSelectedTag)) {
+            distinctTags.add(0, mSelectedTag);
+        }
+        if (!distinctTags.isEmpty()) {
+            float density = getResources().getDisplayMetrics().density;
+            View divider = new View(this);
+            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                    Math.max(1, (int) (1 * density)), (int) (18 * density));
+            divLp.rightMargin = (int) (8 * density);
+            divider.setLayoutParams(divLp);
+            divider.setBackgroundColor(0xFFCBD5E1);
+            mCategoryChipsContainer.addView(divider);
+
+            if (mSelectedTag != null) {
+                addTagChip(getString(R.string.filter_tag_all), null);
+            }
+            for (String tag : distinctTags) {
+                addTagChip("#" + tag, tag);
+            }
+        }
+    }
+
+    private void addTagChip(String label, final String tagValue) {
+        TextView chip = new TextView(this);
+        chip.setText(label);
+        chip.setTextSize(13);
+
+        final boolean isSelected = (tagValue != null && tagValue.equals(mSelectedTag));
+
+        float density = getResources().getDisplayMetrics().density;
+        chip.setPadding((int) (14 * density), (int) (6 * density),
+                (int) (14 * density), (int) (6 * density));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = (int) (8 * density);
+        chip.setLayoutParams(lp);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(16 * density);
+
+        if (isSelected) {
+            bg.setColor(0xFF0F766E);
+            chip.setTextColor(0xFFFFFFFF);
+            chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        } else {
+            bg.setColor(0xFFFFFFFF);
+            bg.setStroke(Math.max(1, (int) (1 * density)), 0xFFCBD5E1);
+            chip.setTextColor(0xFF0F766E);
+            chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
+        }
+        chip.setBackgroundDrawable(bg);
+
+        chip.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                setTagFilter(isSelected ? null : tagValue);
+            }
+        });
+
+        mCategoryChipsContainer.addView(chip);
+    }
+
+    void setTagFilter(String tag) {
+        if (tag != null && tag.trim().length() == 0) {
+            tag = null;
+        }
+        mSelectedTag = tag;
+        refreshCategoryFilterBar();
+        updateNavigationAndTitle();
+        performQuery(mCurrentFilter);
+    }
+
+    String getSelectedTag() {
+        return mSelectedTag;
     }
 
     private void addCategoryChip(String label, final String categoryValue) {
@@ -793,11 +928,13 @@ public class NotesList extends ListActivity {
             selectionArgsList.add(String.valueOf(mHeatmapDayEndMs));
         }
 
-        // 3. Search query filter
+        // 3. Search query filter (title, note body, or structured tags)
         if (queryText != null && queryText.trim().length() > 0) {
             selectionParts.add("(" + NotePad.Notes.COLUMN_NAME_TITLE + " LIKE ? OR "
-                    + NotePad.Notes.COLUMN_NAME_NOTE + " LIKE ?)");
+                    + NotePad.Notes.COLUMN_NAME_NOTE + " LIKE ? OR "
+                    + NotePad.Notes.COLUMN_NAME_TAGS + " LIKE ?)");
             String pattern = "%" + queryText.trim() + "%";
+            selectionArgsList.add(pattern);
             selectionArgsList.add(pattern);
             selectionArgsList.add(pattern);
         }
@@ -811,6 +948,12 @@ public class NotesList extends ListActivity {
                 selectionParts.add(NotePad.Notes.COLUMN_NAME_CATEGORY + " = ?");
                 selectionArgsList.add(mCurrentCategory);
             }
+        }
+
+        // 5. Exact structured tag filter (comma-boundary match)
+        if (mSelectedTag != null && mSelectedTag.trim().length() > 0) {
+            selectionParts.add(TagHelper.buildExactTagSelection());
+            selectionArgsList.add(TagHelper.buildExactTagSelectionArg(mSelectedTag));
         }
 
         String selection = null;
@@ -864,6 +1007,9 @@ public class NotesList extends ListActivity {
         if (mCurrentFilter != null && mCurrentFilter.trim().length() > 0) {
             mEmptyTitleView.setText(R.string.empty_search_title);
             mEmptySubtitleView.setText(R.string.empty_search_subtitle);
+        } else if (mSelectedTag != null && mSelectedTag.trim().length() > 0) {
+            mEmptyTitleView.setText(R.string.empty_search_title);
+            mEmptySubtitleView.setText(R.string.empty_tag_filter_subtitle);
         } else if (mHeatmapDayStartMs > 0) {
             mEmptyTitleView.setText(R.string.empty_search_title);
             mEmptySubtitleView.setText(R.string.empty_heatmap_day_subtitle);

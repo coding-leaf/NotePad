@@ -25,6 +25,7 @@ import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -37,6 +38,9 @@ import com.example.android.notepad.NoteEditor;
 import com.example.android.notepad.NotePad;
 import com.example.android.notepad.R;
 import com.example.android.notepad.util.CardColorHelper;
+import com.example.android.notepad.util.RichTextSpanHelper;
+import com.example.android.notepad.util.TagHelper;
+import com.example.android.notepad.util.TodoHelper;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -54,7 +58,9 @@ public final class RandomWalkDialog {
             NotePad.Notes.COLUMN_NAME_CREATE_DATE,      // 3
             NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 4
             NotePad.Notes.COLUMN_NAME_CATEGORY,         // 5
-            NotePad.Notes.COLUMN_NAME_COLOR             // 6
+            NotePad.Notes.COLUMN_NAME_COLOR,            // 6
+            NotePad.Notes.COLUMN_NAME_TAGS,             // 7
+            NotePad.Notes.COLUMN_NAME_STYLE_SPANS       // 8
     };
 
     private RandomWalkDialog() {}
@@ -97,6 +103,8 @@ public final class RandomWalkDialog {
         final long created = cursor.isNull(3) ? System.currentTimeMillis() : cursor.getLong(3);
         final String category = cursor.isNull(5) ? "" : cursor.getString(5);
         final int color = cursor.isNull(6) ? NotePad.Notes.COLOR_DEFAULT_WHITE : cursor.getInt(6);
+        final String tagsCsv = cursor.isNull(7) ? "" : cursor.getString(7);
+        final String styleSpansJson = cursor.isNull(8) ? "" : cursor.getString(8);
         cursor.close();
 
         // Calculate days ago
@@ -150,8 +158,20 @@ public final class RandomWalkDialog {
             catView.setTextColor(0xFF2563EB);
             catView.setTextSize(12);
             catView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            catView.setPadding(0, 0, 0, (int) (6 * density));
+            catView.setPadding(0, 0, 0, (int) (4 * density));
             cardContainer.addView(catView);
+        }
+
+        // Structured #tags if present
+        String formattedTags = TagHelper.formatTagsForDisplay(tagsCsv, 0);
+        if (!TextUtils.isEmpty(formattedTags)) {
+            TextView tagsView = new TextView(activity);
+            tagsView.setText(formattedTags);
+            tagsView.setTextColor(0xFF0F766E);
+            tagsView.setTextSize(12);
+            tagsView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            tagsView.setPadding(0, 0, 0, (int) (6 * density));
+            cardContainer.addView(tagsView);
         }
 
         // Divider
@@ -160,12 +180,17 @@ public final class RandomWalkDialog {
         cardContainer.addView(div, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, (int) (1 * density)));
 
-        // Body ScrollView
+        // Body ScrollView with WYSIWYG rich-text and todo completed spans
         ScrollView scrollView = new ScrollView(activity);
         TextView bodyView = new TextView(activity);
-        bodyView.setText(!TextUtils.isEmpty(note)
-                ? note
-                : activity.getString(R.string.empty_note_content));
+        if (!TextUtils.isEmpty(note)) {
+            SpannableStringBuilder ssb = new SpannableStringBuilder(note);
+            RichTextSpanHelper.applySpans(ssb, styleSpansJson);
+            TodoHelper.applyTodoCompletedSpans(ssb);
+            bodyView.setText(ssb);
+        } else {
+            bodyView.setText(R.string.empty_note_content);
+        }
         bodyView.setTextColor(0xFF334155);
         bodyView.setTextSize(14);
         bodyView.setLineSpacing(4 * density, 1.2f);

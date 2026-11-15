@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Editor multi-tag header bar & dialog strings -->
+    <string name="editor_add_tag_btn">+ 标签</string>
+    <string name="editor_tag_pill_format">#%1$s ×</string>
+    <string name="dialog_tags_title">管理笔记标签</string>
+    <string name="dialog_tags_hint">输入标签（多个标签可用逗号分隔）</string>
+    <string name="dialog_tags_existing">点选已有标签快速添加或取消：</string>
+    <string name="dialog_tags_clear">清空标签</string>
+
+    <!-- Editor WYSIWYG rich-text & block format bar strings -->
+    <string name="format_heading">H 标题</string>
+    <string name="format_bold">B</string>
+    <string name="format_italic">I</string>
+    <string name="format_underline">U</string>
+    <string name="format_highlight">高亮</string>
+    <string name="format_bullet">• 列表</string>
+    <string name="format_number">1. 编号</string>
+
+    <!-- Accessibility content descriptions -->
+    <string name="cd_format_heading">切换标题样式</string>
+    <string name="cd_format_bold">切换加粗</string>
+    <string name="cd_format_italic">切换斜体</string>
+    <string name="cd_format_underline">切换下划线</string>
+    <string name="cd_format_highlight">切换高亮</string>
+    <string name="cd_format_bullet">切换无序列表</string>
+    <string name="cd_format_number">切换编号列表</string>
+    <string name="cd_add_tag">添加或管理标签</string>
+</resources>

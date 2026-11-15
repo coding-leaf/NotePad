@@ -167,6 +167,25 @@
 
             </LinearLayout>
 
+            <!-- Structured #tags badge row -->
+            <TextView
+                android:id="@+id/text_tags_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:background="@drawable/bg_category_chip"
+                android:ellipsize="end"
+                android:focusable="false"
+                android:focusableInTouchMode="false"
+                android:paddingLeft="8dp"
+                android:paddingRight="8dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
+                android:singleLine="true"
+                android:textColor="#0F766E"
+                android:textSize="11sp"
+                android:visibility="gone" />
+
         </LinearLayout>
 
         <!-- Right: high-frequency Pin action button -->

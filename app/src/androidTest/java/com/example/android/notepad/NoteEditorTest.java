@@ -380,7 +380,8 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
     }
 
     /**
-     * Verifies quick-insert toolbar accessory buttons (Tag, Timestamp, Divider).
+     * Verifies removal of legacy quick_tag/quick_time buttons and tests the WYSIWYG rich-text
+     * format bar, bullet/numbered list toggling, divider insertion, and style_spans persistence.
      */
     public void testEditorQuickInsertBar() throws Throwable {
         Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
@@ -389,28 +390,56 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         final NoteEditor activity = getActivity();
         assertNotNull(activity);
 
+        assertEquals("btn_quick_tag should be removed", 0,
+                activity.getResources().getIdentifier("btn_quick_tag", "id", activity.getPackageName()));
+        assertEquals("btn_quick_time should be removed", 0,
+                activity.getResources().getIdentifier("btn_quick_time", "id", activity.getPackageName()));
+
         final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
-        final View btnTag = activity.findViewById(R.id.btn_quick_tag);
-        final View btnTime = activity.findViewById(R.id.btn_quick_time);
+        final View btnHeading = activity.findViewById(R.id.btn_format_heading);
+        final View btnBold = activity.findViewById(R.id.btn_format_bold);
+        final View btnItalic = activity.findViewById(R.id.btn_format_italic);
+        final View btnUnderline = activity.findViewById(R.id.btn_format_underline);
+        final View btnHighlight = activity.findViewById(R.id.btn_format_highlight);
+        final View btnBullet = activity.findViewById(R.id.btn_format_bullet);
+        final View btnNumber = activity.findViewById(R.id.btn_format_number);
         final View btnDivider = activity.findViewById(R.id.btn_quick_divider);
+        final View btnAddTag = activity.findViewById(R.id.btn_add_tag);
 
-        assertNotNull(btnTag);
-        assertNotNull(btnTime);
+        assertNotNull(btnHeading);
+        assertNotNull(btnBold);
+        assertNotNull(btnItalic);
+        assertNotNull(btnUnderline);
+        assertNotNull(btnHighlight);
+        assertNotNull(btnBullet);
+        assertNotNull(btnNumber);
         assertNotNull(btnDivider);
+        assertNotNull(btnAddTag);
 
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
-                bodyEdit.setText("");
-                btnTag.performClick();
-            }
-        });
-        getInstrumentation().waitForIdleSync();
-        assertTrue(bodyEdit.getText().toString().contains("#"));
+                bodyEdit.setText("Heading Line\nBold and Highlight");
+                bodyEdit.setSelection(0, 12);
+                btnHeading.performClick();
+                assertTrue("Heading button should be selected", btnHeading.isSelected());
 
-        runTestOnUiThread(new Runnable() {
-            @Override
-            public void run() {
+                bodyEdit.setSelection(13, 17);
+                btnBold.performClick();
+                assertTrue("Bold button should be selected", btnBold.isSelected());
+
+                bodyEdit.setSelection(22, 31);
+                btnHighlight.performClick();
+                assertTrue("Highlight button should be selected", btnHighlight.isSelected());
+
+                // Toggle bullet and numbered list on the second line
+                bodyEdit.setSelection(13);
+                btnBullet.performClick();
+                assertTrue(bodyEdit.getText().toString().contains("\u2022 Bold"));
+                btnNumber.performClick();
+                assertTrue(bodyEdit.getText().toString().contains("1. Bold"));
+
+                bodyEdit.setSelection(bodyEdit.getText().length());
                 btnDivider.performClick();
             }
         });
@@ -420,12 +449,72 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         runTestOnUiThread(new Runnable() {
             @Override
             public void run() {
-                btnTime.performClick();
+                activity.onOptionsItemSelected(createMenuItemWithId(android.R.id.home));
             }
         });
         getInstrumentation().waitForIdleSync();
-        // Timestamp format includes dot/colon e.g. 2026.
-        assertTrue(bodyEdit.getText().toString().length() > 15);
+
+        ContentResolver resolver = activity.getContentResolver();
+        Cursor cursor = resolver.query(NotePad.Notes.CONTENT_URI, null, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertEquals(1, cursor.getCount());
+            assertTrue(cursor.moveToFirst());
+            String savedNote = cursor.getString(cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_NOTE));
+            String savedSpans = cursor.getString(cursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_STYLE_SPANS));
+            assertFalse("Plain note text must not contain markdown markers", savedNote.contains("**"));
+            assertNotNull(savedSpans);
+            assertTrue("Saved style_spans should contain H1", savedSpans.contains("\"H1\""));
+            assertTrue("Saved style_spans should contain B", savedSpans.contains("\"B\""));
+            assertTrue("Saved style_spans should contain HL", savedSpans.contains("\"HL\""));
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /**
+     * Verifies header multi-tag pill rendering and removal persistence to COLUMN_NAME_TAGS.
+     */
+    public void testEditorHeaderMultiTagBar() throws Throwable {
+        ContentResolver resolver = getInstrumentation().getTargetContext().getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(NotePad.Notes.COLUMN_NAME_TITLE, "Tagged Note");
+        values.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        values.put(NotePad.Notes.COLUMN_NAME_TAGS, "Work,Study");
+        Uri noteUri = resolver.insert(NotePad.Notes.CONTENT_URI, values);
+        assertNotNull(noteUri);
+
+        Intent editIntent = new Intent(Intent.ACTION_EDIT, noteUri);
+        setActivityIntent(editIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final android.widget.LinearLayout tagBar =
+                (android.widget.LinearLayout) activity.findViewById(R.id.editor_tag_bar);
+        assertNotNull(tagBar);
+        // Expect 2 tag pills + btn_add_tag = 3 children
+        assertEquals(3, tagBar.getChildCount());
+        android.widget.TextView firstPill = (android.widget.TextView) tagBar.getChildAt(0);
+        assertTrue(firstPill.getText().toString().contains("Work"));
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                tagBar.getChildAt(0).performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertEquals(2, tagBar.getChildCount());
+        Cursor cursor = resolver.query(noteUri, new String[] { NotePad.Notes.COLUMN_NAME_TAGS }, null, null, null);
+        assertNotNull(cursor);
+        try {
+            assertTrue(cursor.moveToFirst());
+            assertEquals("Study", cursor.getString(0));
+        } finally {
+            cursor.close();
+        }
     }
 
     /**

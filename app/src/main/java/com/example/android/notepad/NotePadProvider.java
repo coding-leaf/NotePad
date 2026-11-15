@@ -63,7 +63,7 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
     /**
      * The database version
      */
-    private static final int DATABASE_VERSION = 5;
+    private static final int DATABASE_VERSION = 6;
 
     /**
      * A projection map used to select columns from the database
@@ -183,6 +183,16 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                 NotePad.Notes.COLUMN_NAME_STATUS,
                 NotePad.Notes.COLUMN_NAME_STATUS);
 
+        // Maps "tags" to "tags"
+        sNotesProjectionMap.put(
+                NotePad.Notes.COLUMN_NAME_TAGS,
+                NotePad.Notes.COLUMN_NAME_TAGS);
+
+        // Maps "style_spans" to "style_spans"
+        sNotesProjectionMap.put(
+                NotePad.Notes.COLUMN_NAME_STYLE_SPANS,
+                NotePad.Notes.COLUMN_NAME_STYLE_SPANS);
+
         /*
          * Creates an initializes a projection map for handling Live Folders
          */
@@ -227,7 +237,9 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
                    + NotePad.Notes.COLUMN_NAME_CATEGORY + " TEXT DEFAULT '',"
                    + NotePad.Notes.COLUMN_NAME_COLOR + " INTEGER DEFAULT " + NotePad.Notes.COLOR_DEFAULT_WHITE + ","
                    + NotePad.Notes.COLUMN_NAME_IS_PINNED + " INTEGER DEFAULT 0,"
-                   + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE
+                   + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE + ","
+                   + NotePad.Notes.COLUMN_NAME_TAGS + " TEXT DEFAULT '',"
+                   + NotePad.Notes.COLUMN_NAME_STYLE_SPANS + " TEXT DEFAULT ''"
                    + ");");
        }
 
@@ -255,6 +267,12 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
            if (oldVersion < 5) {
                db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
                        + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE + ";");
+           }
+           if (oldVersion < 6) {
+               db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                       + NotePad.Notes.COLUMN_NAME_TAGS + " TEXT DEFAULT '';");
+               db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
+                       + NotePad.Notes.COLUMN_NAME_STYLE_SPANS + " TEXT DEFAULT '';");
            }
        }
    }
@@ -599,6 +617,16 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
         // If the values map doesn't contain status, sets default active (0).
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_STATUS) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        }
+
+        // If the values map doesn't contain tags, sets default empty string.
+        if (values.containsKey(NotePad.Notes.COLUMN_NAME_TAGS) == false) {
+            values.put(NotePad.Notes.COLUMN_NAME_TAGS, "");
+        }
+
+        // If the values map doesn't contain style_spans, sets default empty string.
+        if (values.containsKey(NotePad.Notes.COLUMN_NAME_STYLE_SPANS) == false) {
+            values.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, "");
         }
 
         // Opens the database object in "write" mode.
