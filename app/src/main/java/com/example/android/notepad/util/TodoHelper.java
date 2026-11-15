@@ -233,6 +233,47 @@ public final class TodoHelper {
     }
 
     /**
+     * Returns true if the line containing {@code cursorPos} starts with a todo checkbox prefix
+     * ("☐ " or "☑ ").
+     */
+    public static boolean isLineTodo(CharSequence text, int cursorPos) {
+        String line = extractCurrentLine(text, cursorPos);
+        return line.startsWith(TODO_UNCHECKED_PREFIX) || line.startsWith(TODO_CHECKED_PREFIX);
+    }
+
+    /**
+     * Returns true if the line containing {@code cursorPos} starts with a bullet list prefix
+     * ("• ").
+     */
+    public static boolean isLineBullet(CharSequence text, int cursorPos) {
+        String line = extractCurrentLine(text, cursorPos);
+        return line.startsWith(BULLET_PREFIX);
+    }
+
+    /**
+     * Returns true if the line containing {@code cursorPos} starts with a numbered list prefix
+     * matching {@code ^\d+\. }.
+     */
+    public static boolean isLineNumbered(CharSequence text, int cursorPos) {
+        String line = extractCurrentLine(text, cursorPos);
+        return NUMBERED_PREFIX_PATTERN.matcher(line).find();
+    }
+
+    private static String extractCurrentLine(CharSequence text, int cursorPos) {
+        if (text == null || text.length() == 0) {
+            return "";
+        }
+        String str = text.toString();
+        int clampedPos = Math.max(0, Math.min(cursorPos, str.length()));
+        int lineStart = (clampedPos == 0) ? 0 : (str.lastIndexOf('\n', clampedPos - 1) + 1);
+        int lineEnd = str.indexOf('\n', clampedPos);
+        if (lineEnd < 0) {
+            lineEnd = str.length();
+        }
+        return str.substring(lineStart, lineEnd);
+    }
+
+    /**
      * Checks if the user tapped directly on the leading ☐ or ☑ character of a line,
      * and toggles its completion state if so.
      *

@@ -22,6 +22,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.test.ActivityInstrumentationTestCase2;
 import android.text.Editable;
@@ -1020,5 +1022,134 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 "Second bullet item 'two' must have RichBoldSpan");
         assertRichSpanCoverage(editable, 13, 16, RichTextSpanHelper.RichItalicSpan.class, true,
                 "Second bullet item 'two' must have RichItalicSpan");
+    }
+
+    /**
+     * Regression test for quick-bar visual states: all 10 quick-bar buttons must share the
+     * neutral unselected appearance (@drawable/bg_format_toggle + @color/text_format_toggle) on
+     * plain text, and line-mode buttons (bullet, number, todo) must reflect the active line prefix.
+     */
+    public void testQuickBarButtonsDefaultNeutralAndLineModeSelectedState() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final TextView[] allQuickBarButtons = new TextView[] {
+                (TextView) activity.findViewById(R.id.btn_format_heading),
+                (TextView) activity.findViewById(R.id.btn_format_bold),
+                (TextView) activity.findViewById(R.id.btn_format_italic),
+                (TextView) activity.findViewById(R.id.btn_format_underline),
+                (TextView) activity.findViewById(R.id.btn_format_highlight),
+                (TextView) activity.findViewById(R.id.btn_format_bullet),
+                (TextView) activity.findViewById(R.id.btn_format_number),
+                (TextView) activity.findViewById(R.id.btn_todo_toggle),
+                (TextView) activity.findViewById(R.id.btn_quick_divider),
+                (TextView) activity.findViewById(R.id.btn_quick_image)
+        };
+        final TextView btnBullet = (TextView) activity.findViewById(R.id.btn_format_bullet);
+        final TextView btnNumber = (TextView) activity.findViewById(R.id.btn_format_number);
+        final TextView btnTodoToggle = (TextView) activity.findViewById(R.id.btn_todo_toggle);
+        final TextView btnDivider = (TextView) activity.findViewById(R.id.btn_quick_divider);
+        final TextView btnImage = (TextView) activity.findViewById(R.id.btn_quick_image);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.requestFocus();
+                bodyEdit.setText("plain text line");
+                bodyEdit.setSelection(5);
+
+                for (int i = 0; i < allQuickBarButtons.length; i++) {
+                    TextView btn = allQuickBarButtons[i];
+                    assertNotNull("Quick bar button at index " + i + " must exist", btn);
+                    assertFalse("Button " + btn.getId() + " must not be selected on plain text",
+                            btn.isSelected());
+                    assertTrue("Button " + btn.getId() + " must use StateListDrawable background",
+                            btn.getBackground() instanceof StateListDrawable);
+                    assertTrue("Button " + btn.getId() + " background must be stateful",
+                            btn.getBackground().isStateful());
+                    assertTrue("Button " + btn.getId() + " must use stateful ColorStateList",
+                            btn.getTextColors().isStateful());
+                    assertEquals("Button " + btn.getId() + " unselected text color must be #334155",
+                            0xFF334155, btn.getCurrentTextColor());
+                    assertEquals("Button " + btn.getId() + " selected state color must be #2563EB",
+                            0xFF2563EB, btn.getTextColors().getColorForState(
+                                    new int[] { android.R.attr.state_selected }, 0));
+                }
+
+                Drawable todoUnselectedBg = btnTodoToggle.getBackground().getCurrent();
+
+                // Toggle todo mode on current line
+                btnTodoToggle.performClick();
+                assertTrue("Todo button must be selected on todo line", btnTodoToggle.isSelected());
+                assertEquals("Todo button selected text color must be #2563EB",
+                        0xFF2563EB, btnTodoToggle.getCurrentTextColor());
+                assertFalse("Todo button selected background must differ from unselected",
+                        todoUnselectedBg == btnTodoToggle.getBackground().getCurrent());
+                assertFalse("Bullet button must remain unselected", btnBullet.isSelected());
+                assertFalse("Number button must remain unselected", btnNumber.isSelected());
+
+                // Switch from todo mode to bullet list mode
+                btnBullet.performClick();
+                assertTrue("Bullet button must be selected on bullet line", btnBullet.isSelected());
+                assertEquals("Bullet button selected text color must be #2563EB",
+                        0xFF2563EB, btnBullet.getCurrentTextColor());
+                assertFalse("Todo button must deselect when switched to bullet",
+                        btnTodoToggle.isSelected());
+                assertEquals("Todo button unselected text color must revert to #334155",
+                        0xFF334155, btnTodoToggle.getCurrentTextColor());
+                assertFalse("Number button must remain unselected", btnNumber.isSelected());
+
+                // Switch from bullet list mode to numbered list mode
+                btnNumber.performClick();
+                assertTrue("Number button must be selected on numbered line", btnNumber.isSelected());
+                assertEquals("Number button selected text color must be #2563EB",
+                        0xFF2563EB, btnNumber.getCurrentTextColor());
+                assertFalse("Bullet button must deselect when switched to numbered",
+                        btnBullet.isSelected());
+                assertEquals("Bullet button unselected text color must revert to #334155",
+                        0xFF334155, btnBullet.getCurrentTextColor());
+                assertFalse("Todo button must remain unselected", btnTodoToggle.isSelected());
+
+                // Toggle numbered list off back to plain text
+                btnNumber.performClick();
+                assertFalse("Number button must deselect when toggled off", btnNumber.isSelected());
+                assertEquals("Number button unselected text color must revert to #334155",
+                        0xFF334155, btnNumber.getCurrentTextColor());
+
+                // One-shot divider action must never remain selected
+                btnDivider.performClick();
+                assertFalse("Divider button must never remain selected", btnDivider.isSelected());
+                assertEquals("Divider button text color must remain #334155",
+                        0xFF334155, btnDivider.getCurrentTextColor());
+                assertFalse("Image button must remain unselected", btnImage.isSelected());
+
+                // Verify cursor navigation across multi-line mixed prefixes
+                bodyEdit.setText("plain\n\u2610 todo\n\u2022 bullet\n2. numbered");
+                bodyEdit.setSelection(2);
+                assertFalse(btnTodoToggle.isSelected());
+                assertFalse(btnBullet.isSelected());
+                assertFalse(btnNumber.isSelected());
+
+                bodyEdit.setSelection(8);
+                assertTrue(btnTodoToggle.isSelected());
+                assertFalse(btnBullet.isSelected());
+                assertFalse(btnNumber.isSelected());
+
+                bodyEdit.setSelection(15);
+                assertFalse(btnTodoToggle.isSelected());
+                assertTrue(btnBullet.isSelected());
+                assertFalse(btnNumber.isSelected());
+
+                bodyEdit.setSelection(25);
+                assertFalse(btnTodoToggle.isSelected());
+                assertFalse(btnBullet.isSelected());
+                assertTrue(btnNumber.isSelected());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
     }
 }

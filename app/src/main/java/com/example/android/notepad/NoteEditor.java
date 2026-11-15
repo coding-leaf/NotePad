@@ -145,7 +145,7 @@ public class NoteEditor extends Activity {
     private View mRootView;
     private EditText mTitleText;
     private TextView mMetaText;
-    private TextView mTodoToggleChip;
+    private TextView mBtnTodoToggle;
     private TextView mCategoryChip;
     private LinearLayout mEditorTagBar;
     private TextView mAddTagButton;
@@ -289,7 +289,7 @@ public class NoteEditor extends Activity {
         mRootView = findViewById(R.id.editor_root);
         mTitleText = (EditText) findViewById(R.id.note_title);
         mMetaText = (TextView) findViewById(R.id.note_meta);
-        mTodoToggleChip = (TextView) findViewById(R.id.btn_todo_toggle);
+        mBtnTodoToggle = (TextView) findViewById(R.id.btn_todo_toggle);
         mCategoryChip = (TextView) findViewById(R.id.btn_category_chip);
         mEditorTagBar = (LinearLayout) findViewById(R.id.editor_tag_bar);
         mAddTagButton = (TextView) findViewById(R.id.btn_add_tag);
@@ -307,8 +307,8 @@ public class NoteEditor extends Activity {
                 getString(R.string.date_time_format), Locale.getDefault());
 
         // Wire consolidated todo checklist toggle chip click
-        if (mTodoToggleChip != null) {
-            mTodoToggleChip.setOnClickListener(new View.OnClickListener() {
+        if (mBtnTodoToggle != null) {
+            mBtnTodoToggle.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     toggleCurrentLineTodo();
@@ -541,12 +541,18 @@ public class NoteEditor extends Activity {
             return;
         }
         mIsHandlingTodoTextChange = true;
+        boolean toggled = false;
         try {
             if (TodoHelper.handleEditorBodyTapForTodo(mText)) {
                 updateMetaBar();
+                toggled = true;
             }
         } finally {
             mIsHandlingTodoTextChange = false;
+        }
+        if (toggled) {
+            recordExpectedCursorAfterEdit();
+            syncFormatButtonStates();
         }
     }
 
@@ -657,6 +663,16 @@ public class NoteEditor extends Activity {
         syncSingleFormatButton(mBtnFormatItalic, editable, start, end, RichTextSpanHelper.TYPE_ITALIC);
         syncSingleFormatButton(mBtnFormatUnderline, editable, start, end, RichTextSpanHelper.TYPE_UNDERLINE);
         syncSingleFormatButton(mBtnFormatHighlight, editable, start, end, RichTextSpanHelper.TYPE_HIGHLIGHT);
+
+        if (mBtnFormatBullet != null) {
+            mBtnFormatBullet.setSelected(TodoHelper.isLineBullet(editable, start));
+        }
+        if (mBtnFormatNumber != null) {
+            mBtnFormatNumber.setSelected(TodoHelper.isLineNumbered(editable, start));
+        }
+        if (mBtnTodoToggle != null) {
+            mBtnTodoToggle.setSelected(TodoHelper.isLineTodo(editable, start));
+        }
     }
 
     private void syncSingleFormatButton(TextView btn, Editable editable,
@@ -719,6 +735,8 @@ public class NoteEditor extends Activity {
         String divStr = "\n──────────\n";
         mText.getText().replace(start, end, divStr);
         mText.setSelection(start + divStr.length());
+        recordExpectedCursorAfterEdit();
+        syncFormatButtonStates();
     }
 
     private void shareNoteAsImage() {

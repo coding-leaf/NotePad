@@ -141,7 +141,7 @@
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/format_heading"
-                android:textColor="#334155"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -159,7 +159,7 @@
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/format_bold"
-                android:textColor="#334155"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -177,7 +177,7 @@
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/format_italic"
-                android:textColor="#334155"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="12sp"
                 android:textStyle="italic" />
 
@@ -195,7 +195,7 @@
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/format_underline"
-                android:textColor="#334155"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="12sp" />
 
             <TextView
@@ -211,7 +211,7 @@
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/format_highlight"
-                android:textColor="#334155"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="11sp" />
 
             <TextView
@@ -227,7 +227,7 @@
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/format_bullet"
-                android:textColor="#334155"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="11sp" />
 
             <TextView
@@ -243,7 +243,7 @@
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/format_number"
-                android:textColor="#334155"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="11sp" />
 
             <TextView
@@ -251,46 +251,44 @@
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_category_chip"
+                android:background="@drawable/bg_format_toggle"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/quick_insert_todo"
-                android:textColor="#2563EB"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textColor="@color/text_format_toggle"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/btn_quick_divider"
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_category_chip"
+                android:background="@drawable/bg_format_toggle"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/quick_insert_divider"
-                android:textColor="#475569"
+                android:textColor="@color/text_format_toggle"
                 android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/btn_quick_image"
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
-                android:background="@drawable/bg_category_chip"
+                android:background="@drawable/bg_format_toggle"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:paddingLeft="8dp"
                 android:paddingRight="8dp"
                 android:text="@string/quick_insert_image"
-                android:textColor="#2563EB"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:textColor="@color/text_format_toggle"
+                android:textSize="11sp" />
 
         </LinearLayout>
     </HorizontalScrollView>
