@@ -48,6 +48,8 @@ public final class NotePad {
         public static final String COLUMN_NAME_COLOR = "color";
         public static final String COLUMN_NAME_IS_PINNED = "is_pinned";
         public static final String COLUMN_NAME_STATUS = "status";
+        public static final String COLUMN_NAME_TAGS = "tags";
+        public static final String COLUMN_NAME_STYLE_SPANS = "style_spans";
 
         public static final int STATUS_ACTIVE = 0;
         public static final int STATUS_ARCHIVED = 1;
@@ -113,7 +115,7 @@ static class DatabaseHelper extends SQLiteOpenHelper {
 ```
 
 - **Database Name**: `DATABASE_NAME = "note_pad.db"`.
-- **Database Version**: `DATABASE_VERSION = 5` (migrates v2 -> v3 -> v4 -> v5 incrementally via `ALTER TABLE notes ADD COLUMN ...` for `category`, `color`, `is_pinned`, and `status` without destructive `DROP TABLE`).
+- **Database Version**: `DATABASE_VERSION = 6` (migrates v2 -> v3 -> v4 -> v5 -> v6 incrementally via `ALTER TABLE notes ADD COLUMN ...` for `category`, `color`, `is_pinned`, `status`, `tags`, and `style_spans` without destructive `DROP TABLE`).
 - **Visibility**: Package-private constructor and class visibility so `NotePadProviderTest` can call `getOpenHelperForTest()` in test suites.
 
 ### URI Matching & Projection Maps
@@ -314,6 +316,55 @@ if (oldVersion < 5) {
     db.execSQL("ALTER TABLE " + NotePad.Notes.TABLE_NAME + " ADD COLUMN "
             + NotePad.Notes.COLUMN_NAME_STATUS + " INTEGER DEFAULT " + NotePad.Notes.STATUS_ACTIVE + ";");
 }
+```
+
+---
+
+## 7. Scenario: Schema v6 Structured Multi-Tags & Decoupled WYSIWYG Style Spans
+
+### 1. Scope / Trigger
+- Trigger: Database schema v6 evolution (`tags` and `style_spans`), exact multi-tag SQLite boundary filtering, and symbol-free WYSIWYG rich-text persistence without polluting plain-text `COLUMN_NAME_NOTE` consumers.
+
+### 2. Signatures
+- `NotePad.Notes.COLUMN_NAME_TAGS = "tags"` (`TEXT DEFAULT ''`)
+- `NotePad.Notes.COLUMN_NAME_STYLE_SPANS = "style_spans"` (`TEXT DEFAULT ''`)
+- `TagHelper.parseTags(String rawCsv)` / `TagHelper.serializeTags(Collection<String> tags)`
+- `TagHelper.buildExactTagSelection()` / `TagHelper.buildExactTagSelectionArg(String tag)`
+- `RichTextSpanHelper.serializeSpans(Spanned text)` / `RichTextSpanHelper.applySpans(Spannable text, String json)`
+
+### 3. Contracts
+- **Plain-Text Invariant on `COLUMN_NAME_NOTE`**: `COLUMN_NAME_NOTE` MUST remain clean UTF-8 text free of HTML tags or inline Markdown control characters so `NotesList` 2-line previews, SQL `LIKE` keyword search, `NoteStatsHelper` counts, plain-text sharing, and `writeDataToPipe()` require no markup stripping.
+- **Canonical Tag CSV Format**: `COLUMN_NAME_TAGS` stores normalized, deduplicated tag tokens joined by `","` without leading or trailing commas (e.g., `"工作,灵感"` or `""`).
+- **Compact Span JSON Format**: `COLUMN_NAME_STYLE_SPANS` stores a `JSONArray` of range objects `[{"s":0,"e":5,"t":"B"}, ...]` (`B`, `I`, `U`, `HL`, `H1`), or `""` when unstyled.
+- **Backup Schema v6 Compatibility**: `BackupRestoreHelper` exports `"version": 6` including `"tags"` and `"style_spans"`, and imports legacy v4/v5 backups via `optString("tags", "")` and `optString("style_spans", "")`.
+
+### 4. Validation & Error Matrix
+- Leading `#`, whitespace, or full-width commas `，` in tag input -> stripped/split and normalized by `TagHelper.parseTags()`.
+- SQL LIKE wildcards (`%`, `_`, `\`) inside tag filter name -> escaped via `ESCAPE '\'` inside `TagHelper.buildExactTagSelectionArg()`.
+- Null, empty, or malformed JSON in `COLUMN_NAME_STYLE_SPANS` -> logged via `Log.w` and ignored without crashing `NoteEditor`, `NoteCardRenderer`, or `RandomWalkDialog`.
+- Out-of-bounds or inverted `[s, e]` offsets in `style_spans` -> clamped to `[0, text.length()]`; skipped when `clampedStart >= clampedEnd`.
+
+### 5. Good/Base/Bad Cases
+- **Good**: Filter tag `"工作"` using `((',' || tags || ',') LIKE '%,' || ? || ',%' ESCAPE '\')`, matching `"工作"` and `"工作,生活"` while excluding `"工作计划"`.
+- **Base**: Upgrading from Schema v2–v5 preserves all existing notes with `tags = ''` and `style_spans = ''`.
+- **Bad**: Storing `Html.toHtml()` output inside `COLUMN_NAME_NOTE` (breaks SQL `LIKE` multi-word search and leaks `<b>` tags into list previews) or filtering tags with raw `tags LIKE '%工作%'` (false-positives on superstrings).
+
+### 6. Tests Required
+- `NotePadProviderTest`: Schema v5 -> v6 non-destructive upgrade, `TagHelper` exact boundary matching (`"工作"` vs `"工作计划"`), `RichTextSpanHelper` serialize/apply/split/clamp round-trips, and `BackupRestoreHelper` v6/v5 compatibility.
+- `NoteEditorTest` & `NotePadActivityTest`: Header multi-tag persistence, WYSIWYG span persistence with clean `COLUMN_NAME_NOTE`, and list tag filter verification.
+
+### 7. Wrong vs Correct
+#### Wrong
+```java
+// Substring LIKE falsely matches "工作计划" when filtering by tag "工作"
+selection.append(NotePad.Notes.COLUMN_NAME_TAGS + " LIKE ?");
+args.add("%" + selectedTag + "%");
+```
+#### Correct
+```java
+// Delimiter-wrapped boundary check matches exact tag tokens only
+selection.append(TagHelper.buildExactTagSelection());
+args.add(TagHelper.buildExactTagSelectionArg(selectedTag));
 ```
 
 ---

@@ -81,6 +81,12 @@ after attaching click listeners inside `bindView()`.
 ### 2.7 Scoping `@android:id/empty` Inside the List Viewport
 Never place `@android:id/empty` directly centered inside a full-screen root `FrameLayout` when top navigation bars or filter banners exist, otherwise empty states paint over top bars. Always wrap `@android:id/list` and `@android:id/empty` together inside a dedicated `<FrameLayout android:layout_height="0dp" android:layout_weight="1">` below all headers.
 
+### 2.8 Custom `CharacterStyle` Subclass Isolation in `EditText` (`SPAN_COMPOSING` & Multi-Feature Spans)
+Android IME soft keyboards attach raw `android.text.style.UnderlineSpan` flagged with `Spanned.SPAN_COMPOSING` during active text composition, while `TodoHelper.applyTodoCompletedSpans()` refreshes completed-todo spans on every `afterTextChanged()` pass:
+- **Never** clear broad platform base classes (`editable.getSpans(0, len, StrikethroughSpan.class)` or `ForegroundColorSpan.class`) in a `TextWatcher`, as doing so wipes user-applied rich-text spans. Always bind and clear feature-specific marker subclasses (`TodoStrikethroughSpan`, `TodoForegroundColorSpan`, `RichBoldSpan`, `RichUnderlineSpan`, etc.).
+- **Never** serialize spans carrying `(spanned.getSpanFlags(span) & Spanned.SPAN_COMPOSING) != 0` or raw platform `UnderlineSpan` instances into persistent `COLUMN_NAME_STYLE_SPANS`.
+- In `NoteEditor`, track `mOriginalTags` and `mOriginalStyleSpans` alongside `mOriginalContent` so tag-only or style-only edits are persisted on `onPause()` and rolled back cleanly on `revertNote()`.
+
 ---
 
 ## 3. Testing Requirements
