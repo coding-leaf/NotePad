@@ -24,9 +24,9 @@ Do not ask the user to confirm facts that the repository can answer. Ask only fo
 Repository evidence establishes current behavior and technical constraints. The user's intended behavior, feature scope boundaries, and UX preferences are never answerable by repository evidence alone, even when an existing pattern exists; existing patterns are options and recommendation evidence, not decisions.
 
 > [!IMPORTANT]
-> **Antigravity Research Persistence & One-Time Model Rule:**
-> - Inspect targeted files directly in the main session when fast; when exploration spans many files, multiple modules, or `git` / `trellis mem` history, freely delegate to one or more parallel `trellis-research` subagents (`invoke_subagent(TypeName="trellis-research", Model="<user-tier>", ...)`) or read-only `Swarm` researchers (`model="<user-model>"`), persisting findings into `{TASK_DIR}/research/*.md`.
-> - Ask once for the child-agent `model` if the user has not yet specified it in this session — never omit `Model`/`model` to silently inherit. Once specified once by the user, reuse that `model` freely across all researchers, Swarm workers, dynamic `add`/`fork` additions, and worker-spawned helpers without re-asking.
+> **Antigravity Investigation Restraint & Child Model Rule:**
+> - **Protect main context**: Read 1–2 small targeted files directly when sufficient; delegate multi-file exploration, bug localization, call-chain tracing, and `git` / `trellis mem` history audits to child researchers (`Swarm` researchers or `trellis-research` subagents using the user-specified `model`), persisting findings to `{TASK_DIR}/research/*.md` and reading back concise summaries.
+> - **One-time user-specified `model`**: Ask once before dispatching if the child-agent `model` has not been specified yet in this session (never silently guess), then reuse it freely across all researchers, Swarm workers, dynamic `add`/`fork` scaling, and worker helpers without re-asking.
 
 ---
 
@@ -49,7 +49,7 @@ Use a concise title from the user's request. Both the title and `--description` 
 ## Planning Flow
 
 1. Capture the user's request and initial known facts in `prd.md`.
-2. Inspect available evidence before asking questions (read targeted files directly when fast; offload broad, multi-module, or `git`/`trellis mem` audits to one or more parallel `trellis-research` subagents / read-only `Swarm` researchers using the **user-specified `model`** — asking once first if `model` is not yet specified):
+2. Inspect available evidence before asking questions (read 1–2 small targeted files directly when fast; delegate multi-file audits, bug localization, call-chain tracing, and `git`/`trellis mem` history lookups to child researchers using the **user-specified `model`**, asking once first if not yet specified):
    - code, tests, fixtures, and configs
    - README files, docs, existing specs, and domain notes
    - related Trellis tasks, research files, and session history when present

@@ -34,18 +34,19 @@ python -X utf8 ./.trellis/scripts/get_context.py --mode packages
 ```
 
 > [!CAUTION]
-> Read `.trellis/spec/<package>/<layer>/index.md` ONLY after entering Phase 1 planning (`trellis-brainstorm` / `trellis-research`) or coding — **never** during `no_task` triage.
+> Read `.trellis/spec/<package>/<layer>/index.md` ONLY after entering Phase 1 planning (`trellis-brainstorm` / child researchers) or coding — **never** during `no_task` triage.
 
-## Step 4: Route & Enforce Mandatory User-Specified Model Rule
+## Step 4: Route & Enforce User-Specified Model Rule
 
 From Step 1 or `<workflow-state>`, route by current task state:
 
 - **No active task (`Status: no_task`)**:
-  - **Simple conversation / trivial task**: ask ONLY whether this turn should create a Trellis task (if user says no, handle directly without Trellis).
-  - **Non-trivial bug / feature / audit / refactor**: keep triage lightweight and ask in **ONE combined prompt**:
+  - **Investigation restraint**: Before task creation is confirmed, do not dive into multi-file code reading, broad searches, or inline bug debugging in the main session (quick orientation only when genuinely trivial).
+  - **Simple conversation / trivial task**: ask only whether this turn should create a Trellis task (if user says no, handle directly without Trellis).
+  - **Non-trivial bug / feature / audit / refactor**: ask in **one combined prompt** for:
     1. Consent to create a Trellis task (`task.py create`), AND
-    2. **User-specified child-agent `model`** — tier aliases (`inherit` / `flash_lite` / `flash` / `pro`) work for both `Subagent` (`trellis-research` / `trellis-implement` / `trellis-check`) and `Swarm`, whereas exact model IDs (e.g. `gemini-4-hydrogen-high`) route child execution via `swarm`. Once specified once, reuse that `model` across all child agents, dynamic Swarm scaling, and worker helpers without re-asking.
-- **Active task status `planning`**: stay in Phase 1 (`trellis-brainstorm`). Fetch single-step detail on demand via:
+    2. **Child-agent `model`** to use (never silently guess; once specified once by the user, reuse it across all child agents, Swarm workers, and helpers in this session without re-asking).
+- **Active task status `planning`**: stay in Phase 1 (`trellis-brainstorm`), keeping main context lean by delegating multi-file exploration / bug localization to child researchers writing `{TASK_DIR}/research/*.md`. Fetch single-step detail on demand via:
   ```powershell
   python -X utf8 ./.trellis/scripts/get_context.py --mode phase --step 1.X --platform antigravity
   ```
@@ -55,7 +56,7 @@ From Step 1 or `<workflow-state>`, route by current task state:
   ```
 
 > [!CAUTION]
-> **Hard Redline — One-Time User-Specified Model:** Every child agent (`trellis-research`, `trellis-implement`, `trellis-check`, and `swarm` workers/helpers) **MUST** use a `model` explicitly specified by the user. If the user has not specified `model` yet in this session, **ask once first** — never omit `Model`/`model` to silently inherit, never guess a default, and never override via env/hooks. Once specified once by the user, reuse it freely across any number of subagents, initial Swarm workers, mid-flight `add`/`fork` scaling, and worker-spawned helpers without re-asking (`monitor`/`narrator` follow the native `swarm` skill; omit `model` on `swarm{action:"add"}` only when the user explicitly chose `inherit`, and always pass `Model` explicitly on `invoke_subagent`).
+> **Hard Redline — One-Time User-Specified Model:** Every child agent (`trellis-research`, `trellis-implement`, `trellis-check`, and `swarm` workers/helpers) **MUST** use a `model` specified by the user. If the user has not specified `model` yet in this session, **ask once first** — never guess a default, and always pass `Model` explicitly on `invoke_subagent` (in `swarm`, omit `model` only when matching the current session model per user choice or for `monitor`/`narrator`). Once specified once, reuse freely across all child agents, dynamic `add`/`fork` scaling, and worker helpers without re-asking.
 
 ---
 
@@ -64,9 +65,9 @@ From Step 1 or `<workflow-state>`, route by current task state:
 | User intent / Phase | Tool / Skill / Agent |
 |---|---|
 | New feature / unclear requirements | `trellis-brainstorm` |
-| Broad research / cross-layer or history audit | One or more parallel `invoke_subagent(TypeName="trellis-research", Model=<user-tier>)` or read-only `swarm` researchers (using user-specified `model`) |
-| Multi-agent / parallel / adversarial / exact-model Phase 2 | Native `swarm` skill (full flexible multi-agent choreography: any worker/verifier/channel/monitor topology, dynamic `add`/`fork`, worker helpers — Trellis auto-injects specs via `.agent/hooks.json`) |
-| Single-track Phase 2 execution (tier model) | `Subagent`: `trellis-implement` -> `trellis-check` via `invoke_subagent` with explicit user-specified `Model` (`.agent/hooks.json` auto-injects specs) |
+| Bug localization / cross-layer or history audit | Child `swarm` researchers (`workspace:"inherit"`) or `invoke_subagent(TypeName="trellis-research", Model=<user-tier>)` writing `{TASK_DIR}/research/*.md` |
+| Multi-agent / parallel / adversarial / exact-model Phase 2 | Native `swarm` skill (any worker count, verifier/channel/monitor, dynamic `add`/`fork`, worker helpers — `.agent/hooks.json` auto-injects specs) |
+| Single-track Phase 2 execution (`inherit`/`flash_lite`/`flash`/`pro`) | `Subagent`: `trellis-implement` -> `trellis-check` via `invoke_subagent` with explicit `Model` |
 | Small / straightforward Inline Phase 2 | `trellis-before-dev` -> edit -> `trellis-check` skill |
 | Stuck / fixed same bug multiple times | `trellis-break-loop` |
 | Learned something worth capturing | `trellis-update-spec` |

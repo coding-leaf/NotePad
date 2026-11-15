@@ -18,7 +18,7 @@ description: "Resume an active Trellis task ONLY when the user explicitly asks t
    - `status=in_progress` + implementation not started → **2.1**.
    - `status=in_progress` + implementation done, not yet checked → **2.2**.
    - `status=in_progress` + check passed → **3.3** (`trellis-update-spec`) → **3.4** (commit) → `/trellis-finish-work`.
-4. **One-Time Resume Model Guard**: When resuming a `planning` or `in_progress` task in a new session where the user has **not yet specified** the child-agent `model`, **ask once BEFORE dispatching** — never silently inherit or guess. Once specified once, reuse that `model` freely across all parallel subagents, Swarm workers, mid-flight `add`/`fork` additions, and worker-spawned helpers without re-asking.
+4. **One-Time Resume Model Guard**: When resuming a `planning` or `in_progress` task in a new session where the user has **not yet specified** the child-agent `model`, **ask once BEFORE dispatching** — never silently guess. Once specified once, reuse that `model` freely across all parallel subagents, Swarm workers, mid-flight `add`/`fork` additions, and worker-spawned helpers without re-asking.
 5. **Load Only the Needed Step**:
    ```powershell
    python -X utf8 ./.trellis/scripts/get_context.py --mode phase --step <X.Y> --platform antigravity

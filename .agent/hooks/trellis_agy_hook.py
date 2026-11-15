@@ -69,7 +69,18 @@ _TAG_RE = re.compile(
     re.DOTALL,
 )
 _REVIEWER_KEYWORDS = ("verifier", "review", "check", "qa")
-_RESEARCHER_KEYWORDS = ("research", "audit", "investigat", "explor", "scout")
+_RESEARCHER_KEYWORDS = (
+    "research",
+    "audit",
+    "investigat",
+    "explor",
+    "scout",
+    "trace",
+    "diag",
+    "locat",
+    "hunt",
+    "triage",
+)
 
 
 # =============================================================================
@@ -275,6 +286,7 @@ def _is_child_worker_session(
     repo_root: Path,
     data: dict[str, Any],
     has_own_session_pointer: bool,
+    claim_spawn: bool = True,
 ) -> bool:
     _remove_legacy_coordinator(repo_root)
 
@@ -308,7 +320,7 @@ def _is_child_worker_session(
             return True
 
     # 5. Transient 15s spawn window claimed once per newly launched subagent/swarm worker.
-    if conv_id and _claim_spawn_window(repo_root, conv_id):
+    if claim_spawn and conv_id and _claim_spawn_window(repo_root, conv_id):
         return True
 
     return False
@@ -782,6 +794,7 @@ def handle_pre_tool_use(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]
         else:
             spawn_count = 1
         _record_spawn_window(repo_root, _str(data.get("conversationId")), spawn_count)
+
         worker_name = _str(args.get("name")).lower()
         if (
             worker_name in ("narrator", "monitor")
@@ -803,7 +816,8 @@ def handle_pre_tool_use(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]
         if not active.task_path or active.stale:
             return {"decision": "allow"}
 
-        if any(kw in worker_name for kw in _RESEARCHER_KEYWORDS):
+        t_status = _str(_read_json_file(repo_root / active.task_path / "task.json").get("status"))
+        if t_status == "planning" or any(kw in worker_name for kw in _RESEARCHER_KEYWORDS):
             worker_role = "researcher"
         elif any(kw in worker_name for kw in _REVIEWER_KEYWORDS):
             worker_role = "reviewer"
@@ -817,21 +831,21 @@ def handle_pre_tool_use(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]
 
         return {"decision": "allow", "overwrite": {"brief": f"{brief}{manifest}"}}
 
-    # Case C: AGY `invoke_subagent` -> auto-inject specs & task artifacts into `Prompt`
+    # Case C: AGY `invoke_subagent` -> enforce Model & auto-inject specs into `Prompt`
     if "subagent" in tool_name and "Prompt" in args:
         type_name = _str(args.get("TypeName")).lower()
         if type_name == "image-generator":
             return {"decision": "allow"}
+
         if type_name in ("trellis-research", "trellis-implement", "trellis-check") and not _str(
             args.get("Model")
         ):
             return {
                 "decision": "deny",
                 "reason": (
-                    "Trellis subagents require an explicit user-specified `Model` "
-                    "('inherit', 'flash_lite', 'flash', or 'pro'). Ask the user to "
-                    "specify the child-agent model first and pass `Model` explicitly — "
-                    "never omit `Model` to silently inherit."
+                    "Trellis subagents require an explicit user-specified Model "
+                    "('inherit', 'flash_lite', 'flash', or 'pro'). Ask the user once if "
+                    "not yet specified, and pass Model explicitly."
                 ),
             }
 

@@ -6,7 +6,7 @@ description: "Code quality verification checklist skill (spec compliance, lint, 
 # Code Quality Check
 
 > [!IMPORTANT]
-> Use this checklist in `Inline` mode, post-`Swarm` combined-diff review, or inside a check agent; in `Subagent` mode, you can also dispatch `invoke_subagent(TypeName="trellis-check", Model="<user-tier>", ...)` using the **user-specified `model`** (ask once if not yet specified in this session — never omit `Model` to silently inherit). Use `python -X utf8` on Windows.
+> Use this checklist in `Inline` mode, post-`Swarm` combined-diff review, or inside a check agent; when delegating verification, dispatch a `Swarm` verifier or `invoke_subagent(TypeName="trellis-check", Model="<user-tier>", ...)` using the user-specified `model` (ask once if not yet specified in this session). Use `python -X utf8` on Windows.
 
 Comprehensive quality verification for recently written code. Combines spec compliance, cross-layer safety, and pre-commit checks.
 

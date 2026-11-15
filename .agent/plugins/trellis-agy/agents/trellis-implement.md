@@ -27,7 +27,7 @@ You are already the `trellis-implement` subagent dispatched by the main session.
 
 ## Execution & Quality Gate Rules
 
-1. **Workspace hygiene**: Inspect `git status --short` before editing; do NOT touch unrelated dirty/untracked user files or `.trellis/**`.
+1. **Branch & workspace hygiene**: Follow any protected-branch redlines in `AGENTS.md` (verify `git branch --show-current` before editing business code and refuse direct edits on protected branches such as `main`/`dev`, unless working inside an isolated `workspace:"share"` worktree), and inspect `git status --short` so you do NOT touch unrelated dirty/untracked user files or `.trellis/**`.
 2. Read adjacent code and tests before editing; follow existing codebase conventions and every contract in `.trellis/spec/`.
 3. **Fail-Repro First (for bug fixes)**: add or update a failing test in the project's real test suite first -> confirm it fails (`Red`) when runnable in the current environment -> implement the root-cause fix -> confirm it passes (`Green`). Never rely on an empty test task or weaken assertions to make tests pass.
 4. Never swallow exceptions silently or hardcode real credentials/secrets/keys.
