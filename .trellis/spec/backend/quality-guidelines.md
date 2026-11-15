@@ -108,21 +108,18 @@ Before approving or merging changes, verify each item:
 - [ ] **String Externalization**: All new strings exist in `res/values/strings.xml`.
 - [ ] **No Hardcoded Column Indexes**: Projection columns and index constants remain aligned.
 - [ ] **Exception Handling & Logging**: Errors are logged with `TAG` and `Throwable` passed to `Log.e`.
-- [ ] **Build & Test Verification**: Code passes `./gradlew assembleDebug` and `./gradlew compileDebugAndroidTestSources`.
+- [ ] **Build & Test Verification**: Code passes `.\gradlew.bat assembleDebug compileDebugAndroidTestSources lintDebug` (and `.\gradlew.bat connectedDebugAndroidTest` when a device/AVD is online).
 
 ---
 
 ## 5. Verification Commands
 
-Run the following Gradle commands to verify quality:
+Run the following Gradle commands to verify quality (all JUnit 3 tests reside in `app/src/androidTest/`):
 
-```bash
-# Clean and assemble debug APK
-./gradlew clean assembleDebug
+```powershell
+# Clean and run offline build, instrumentation test compile, and Lint gates
+.\gradlew.bat clean assembleDebug compileDebugAndroidTestSources lintDebug
 
-# Compile main and androidTest sources
-./gradlew compileDebugSources compileDebugAndroidTestSources
-
-# Run unit tests
-./gradlew test
+# Run JUnit 3 instrumentation tests (requires a connected device or AVD)
+.\gradlew.bat connectedDebugAndroidTest
 ```

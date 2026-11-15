@@ -21,7 +21,8 @@ NotePad/
 │       │   └── java/com/example/android/notepad/
 │       │       ├── NoteEditorTest.java          # Editor lifecycle, todo, color, and pin test
 │       │       ├── NotePadActivityTest.java     # Activity launch, filter bar, sort, backup test
-│       │       └── NotePadProviderTest.java     # Provider CRUD, schema v4 upgrade & pipe test
+│       │       ├── NotePadProviderTest.java     # Provider CRUD, schema v4 upgrade & pipe test
+│       │       └── TitleEditorTest.java         # Title edit dialog launch & persistence test
 │       └── main/
 │           ├── AndroidManifest.xml              # Application manifest, provider authority, intent filters
 │           ├── java/com/example/android/notepad/
@@ -67,7 +68,7 @@ NotePad/
 │   └── wrapper/
 │       ├── gradle-wrapper.jar
 │       └── gradle-wrapper.properties            # Gradle 8.13 distribution configuration
-├── build.gradle                                 # Root build script (AGP 8.12.2)
+├── build.gradle                                 # Root build script (AGP 8.13.2)
 ├── settings.gradle                              # Subproject configuration (include ':app')
 └── gradlew / gradlew.bat                        # Gradle wrapper execution scripts
 ```
@@ -78,7 +79,7 @@ NotePad/
 
 ### 1. Contract Layer (`NotePad.java`)
 - **Authority and Contract Constants**: Defines `AUTHORITY = "com.google.provider.NotePad"`.
-- **Inner Contract Class (`NotePad.Notes`)**: Implements `android.provider.BaseColumns` (`_ID`, `_COUNT`). Defines table name (`notes`), collection URI (`CONTENT_URI`), item URI base (`CONTENT_ID_URI_BASE`), URI pattern (`CONTENT_ID_URI_PATTERN`), Live Folder URI (`LIVE_FOLDER_URI`), custom MIME types (`CONTENT_TYPE`, `CONTENT_ITEM_TYPE`), default sort order (`DEFAULT_SORT_ORDER = "is_pinned DESC, modified DESC"`), column names (`title`, `note`, `created`, `modified`, `category`, `color`, `is_pinned`), and paper color constants.
+- **Inner Contract Class (`NotePad.Notes`)**: Implements `android.provider.BaseColumns` (`_ID`, `_COUNT`). Defines table name (`notes`), collection URI (`CONTENT_URI`), item URI base (`CONTENT_ID_URI_BASE`), URI pattern (`CONTENT_ID_URI_PATTERN`), Live Folder URI (`LIVE_FOLDER_URI`), custom MIME types (`CONTENT_TYPE`, `CONTENT_ITEM_TYPE`), default sort order (`DEFAULT_SORT_ORDER = "is_pinned DESC, modified DESC"`), column names (`title`, `note`, `created`, `modified`, `category`, `color`, `is_pinned`, `status` with `STATUS_ACTIVE` / `STATUS_TRASHED`), and paper color constants.
 - **No instantiations**: Non-instantiable `final` class with `private NotePad() {}` and `private Notes() {}`.
 
 ### 2. Data Persistence Layer (`NotePadProvider.java`)
@@ -88,7 +89,7 @@ NotePad/
 
 ### 3. UI Layer (Activities)
 - **`NotesList` (`ListActivity`)**: Application launcher activity. Displays notes list via `SimpleCursorAdapter`. Handles `ACTION_MAIN`, `ACTION_VIEW`, `ACTION_EDIT`, `ACTION_PICK`, and `ACTION_GET_CONTENT`. Dynamic alternative menu extension registration.
-- **`NoteEditor` (`Activity`)**: Full-screen editor (`@android:style/Theme.Holo.Light`). Manages edit vs insert states (`STATE_EDIT`, `STATE_INSERT`). Automatically creates notes upon insertion and commits edits on `onPause()`. Contains the custom view `LinedEditText`.
+- **`NoteEditor` (`Activity`)**: Full-screen editor (`@style/AppTheme`). Manages edit vs insert states (`STATE_EDIT`, `STATE_INSERT`). Automatically creates notes upon insertion and commits edits on `onPause()`. Contains the custom view `LinedEditText`.
 - **`TitleEditor` (`Activity`)**: Dialog window (`@android:style/Theme.Holo.Dialog`) for editing single note titles triggered by `com.android.notepad.action.EDIT_TITLE`.
 - **`NotesLiveFolder` (`Activity`)**: Headless shortcut activity handling `ACTION_CREATE_LIVE_FOLDER`. Configures and returns live folder intents, then immediately finishes.
 

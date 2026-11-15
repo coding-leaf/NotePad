@@ -11,7 +11,7 @@ NotePad is an Android reference application structured around the classic **Cont
 ### Tech Stack Baseline
 
 - **Gradle Version**: 8.13 (via Gradle Wrapper `gradlew`)
-- **Android Gradle Plugin (AGP)**: 8.12.2 (`com.android.tools.build:gradle:8.12.2`)
+- **Android Gradle Plugin (AGP)**: 8.13.2 (`com.android.tools.build:gradle:8.13.2`)
 - **JDK Runtime**: Java 21 LTS
 - **Compile SDK**: 23 (Android 6.0 Marshmallow)
 - **Min SDK**: 11 (Android 3.0 Honeycomb)
@@ -48,20 +48,17 @@ Before modifying or adding code in this repository, verify:
 
 ## Quality Check & Build Commands
 
-Always run the following Gradle checks to ensure build and test integrity:
+Always run the following Gradle checks (on Windows use `.\gradlew.bat`; on Unix use `./gradlew`) to ensure build and test integrity. Note that all JUnit 3 tests reside in `app/src/androidTest/` (there is no `app/src/test/` JVM suite, so `test` executes 0 tests):
 
-```bash
+```powershell
 # Verify Gradle wrapper and toolchain compatibility
-./gradlew --version
+.\gradlew.bat --version
 
-# Compile and package debug APK
-./gradlew assembleDebug
+# Offline build, instrumentation test compilation, and Lint gates (mandatory)
+.\gradlew.bat assembleDebug compileDebugAndroidTestSources lintDebug
 
-# Compile unit and instrumentation test sources
-./gradlew compileDebugSources compileDebugAndroidTestSources
-
-# Run local unit tests
-./gradlew test
+# Run JUnit 3 instrumentation tests when a device or AVD is connected (adb devices)
+.\gradlew.bat connectedDebugAndroidTest
 ```
 
 ---
