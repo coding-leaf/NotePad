@@ -29,29 +29,43 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Normalizes, serializes, formats, and builds exact SQLite boundary filters for
- * structured multi-tags stored in {@link NotePad.Notes#COLUMN_NAME_TAGS}.
+ * 结构化多标签解析、规范化、序列化与 SQLite 精确边界筛选工具类。
+ * <p>
+ * 负责维护 {@link NotePad.Notes#COLUMN_NAME_TAGS} 中以英文逗号分隔的多标签数据格式，
+ * 提供标签去重与长度裁剪、列表卡片紧凑展示格式化、精确逗号边界 {@code LIKE} 条件构造，
+ * 以及全库活跃标签聚合查询。
+ * <p>
+ * 主要协作模块：{@link NotePad}、{@link com.example.android.notepad.NotesList}、
+ * {@link com.example.android.notepad.NoteEditor}。
  */
 public final class TagHelper {
 
+    /** 单个标签允许保留的最大字符长度。 */
     public static final int MAX_TAG_LENGTH = 20;
 
+    /** 纯静态工具类禁止实例化。 */
     private TagHelper() {}
 
     /**
-     * Parses a comma-delimited tag string into a deduplicated, normalized list.
+     * 将逗号分隔的原始标签字符串解析为去重且规范化后的标签列表。
+     *
+     * @param rawCsv 数据库存储的原始逗号分隔标签串，允许为 {@code null} 或空串
+     * @return 规范化且保持原有顺序的标签列表（永不为 {@code null}）
      */
     public static List<String> parseTags(String rawCsv) {
         if (rawCsv == null || rawCsv.length() == 0) {
             return new ArrayList<String>();
         }
+        // 同时兼容英文半角逗号与中文全角逗号
         return normalizeTags(Arrays.asList(rawCsv.split("[,\\uFF0C]")));
     }
 
     /**
-     * Normalizes a collection of raw tag strings: splits by ASCII or full-width commas,
-     * collapses newlines/tabs, trims whitespace, strips leading '#', enforces max length,
-     * and deduplicates while preserving insertion order.
+     * 规范化一组原始标签字符串：按半角/全角逗号拆分、清理换行与多余空白、剥离前导 {@code #}、
+     * 按 {@link #MAX_TAG_LENGTH} 截断，并利用 {@link LinkedHashSet} 保序去重。
+     *
+     * @param rawTags 原始标签字符串集合，允许为 {@code null} 或包含 {@code null} 元素
+     * @return 去重并清洗后的有效标签列表（永不为 {@code null}）
      */
     public static List<String> normalizeTags(Collection<String> rawTags) {
         Set<String> normalized = new LinkedHashSet<String>();
@@ -74,8 +88,10 @@ public final class TagHelper {
     }
 
     /**
-     * Serializes a collection of tags into a normalized comma-delimited string
-     * without leading or trailing commas.
+     * 将标签集合规范化并序列化为无首尾多余逗号的英文逗号分隔字符串。
+     *
+     * @param tags 待序列化的标签集合
+     * @return 规范化后的 CSV 字符串；若无有效标签则返回空串 {@code ""}
      */
     public static String serializeTags(Collection<String> tags) {
         List<String> normalized = normalizeTags(tags);
@@ -93,8 +109,11 @@ public final class TagHelper {
     }
 
     /**
-     * Formats stored CSV tags for compact UI display (e.g. "#work  #ideas +2").
-     * Returns "" when no valid tags exist.
+     * 将存储的 CSV 标签串格式化为适合列表卡片展示的紧凑文本（例如 {@code "#work  #ideas +2"}）。
+     *
+     * @param rawCsv 数据库存储的逗号分隔标签串
+     * @param maxTags 最多直接展示的标签个数；传 {@code <= 0} 表示全部展示不折叠
+     * @return 格式化后的展示字符串；无有效标签时返回空串 {@code ""}
      */
     public static String formatTagsForDisplay(String rawCsv, int maxTags) {
         List<String> tags = parseTags(rawCsv);
@@ -116,21 +135,31 @@ public final class TagHelper {
     }
 
     /**
-     * Returns an SQLite selection clause performing exact comma-boundary tag matching
-     * so searching for "work" never falsely matches "workspace".
+     * 构造带精确逗号边界约束的 SQLite {@code WHERE} 选择子句。
+     * <p>
+     * 通过在字段首尾包裹逗号 {@code (',' || tags || ',')} 配合 {@code LIKE ? ESCAPE '\'}，
+     * 防止搜索 {@code "work"} 时误命中 {@code "workspace"}，需与 {@link #buildExactTagSelectionArg(String)} 配对使用。
+     *
+     * @return 可直接拼接进查询 {@code selection} 的 SQL 片段
      */
     public static String buildExactTagSelection() {
         return "((',' || " + NotePad.Notes.COLUMN_NAME_TAGS + " || ',') LIKE ? ESCAPE '\\')";
     }
 
     /**
-     * Builds the escaped LIKE argument corresponding to {@link #buildExactTagSelection()}.
+     * 为 {@link #buildExactTagSelection()} 构造经过转义与边界包裹的 {@code LIKE} 查询参数。
+     * <p>
+     * 会对标签内容中的 SQL 通配符 {@code \}、{@code %}、{@code _} 进行反斜杠转义，并在两侧添加逗号边界。
+     *
+     * @param tag 目标筛选标签名称
+     * @return 形如 {@code "%,tag,%"} 的安全参数；当标签规范化后为空时返回 {@code "%,,%"}（不匹配常规标签）
      */
     public static String buildExactTagSelectionArg(String tag) {
         String normalized = normalizeSingleToken(tag);
         if (normalized.length() == 0) {
             return "%,,%";
         }
+        // 对 LIKE 特殊通配字符做转义，避免标签自身包含 % 或 _ 时破坏精确匹配语义
         StringBuilder escaped = new StringBuilder(normalized.length());
         for (int i = 0; i < normalized.length(); i++) {
             char c = normalized.charAt(i);
@@ -143,7 +172,11 @@ public final class TagHelper {
     }
 
     /**
-     * Queries active notes and returns distinct normalized tags ordered by most recent note usage.
+     * 查询所有活跃状态（{@link NotePad.Notes#STATUS_ACTIVE}）的便签，提取去重后的全部标签列表，
+     * 并按最近修改的便签优先顺序返回。
+     *
+     * @param resolver 用于查询便签数据库的内容解析器，允许为 {@code null}
+     * @return 去重后的标签列表；若 {@code resolver} 为 {@code null} 或无标签则返回空列表
      */
     public static List<String> queryDistinctTags(ContentResolver resolver) {
         if (resolver == null) {
@@ -172,6 +205,12 @@ public final class TagHelper {
         return new ArrayList<String>(distinct);
     }
 
+    /**
+     * 清洗单个标签词元：合并换行/制表符、剥离全部前导 {@code #} 号、压缩连续空格并限制最大长度。
+     *
+     * @param raw 单个原始标签词元
+     * @return 清洗后的规范化标签字符串；无效或空白时返回空串 {@code ""}
+     */
     private static String normalizeSingleToken(String raw) {
         if (raw == null) {
             return "";

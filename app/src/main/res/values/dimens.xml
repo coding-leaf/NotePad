@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 最小无障碍触控尺寸 -->
+    <dimen name="touch_target_min">48dp</dimen>
+    <dimen name="top_nav_height">56dp</dimen>
+
+    <!-- 页面与编辑器水平阅读留白（手机端紧凑，平板端自动放宽） -->
+    <dimen name="page_horizontal_padding">12dp</dimen>
+    <dimen name="list_card_horizontal_margin">12dp</dimen>
+    <dimen name="editor_horizontal_padding">16dp</dimen>
+    <dimen name="editor_toolbar_height">52dp</dimen>
+
+    <!-- 自定义弹窗自适应上限 -->
+    <dimen name="dialog_max_width">520dp</dimen>
+    <dimen name="title_editor_min_width">280dp</dimen>
+</resources>

@@ -30,53 +30,95 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Aggregates knowledge lifecycle statistics: 112-day (16 weeks x 7 days) calendar bucketing,
- * continuous record streaks, character counts, and todo completion rates.
+ * 知识生命周期统计与活动热力图聚合助手。
+ * <p>
+ * 负责扫描 {@link NotePadProvider} 中的便签记录，统计各生命周期状态数量、总字符数、
+ * 待办事项完成率，并按最近 112 天（16 周 × 7 天）日历网格聚合每日活跃次数、
+ * 热力等级与连续记录天数（Current/Longest Streak）。
+ * <p>
+ * 主要协作模块：{@link NotePad}、{@link TodoHelper}、
+ * {@link com.example.android.notepad.widget.InsightsHeatmapDialog}、
+ * {@link com.example.android.notepad.widget.HeatmapView}。
  */
 public final class NoteStatsHelper {
 
+    /** 热力图展示的周数（列数上限）。 */
     public static final int WEEKS = 16;
+
+    /** 每周天数（行数，对应周日至周六）。 */
     public static final int DAYS_PER_WEEK = 7;
+
+    /** 统计窗口总天数（16 周 × 7 天 = 112 天）。 */
     public static final int TOTAL_DAYS = WEEKS * DAYS_PER_WEEK; // 112
 
+    /** 统计查询投影，列索引与游标读取顺序严格对应。 */
     private static final String[] STATS_PROJECTION = new String[] {
-            NotePad.Notes._ID,                          // 0
-            NotePad.Notes.COLUMN_NAME_TITLE,            // 1
-            NotePad.Notes.COLUMN_NAME_NOTE,             // 2
-            NotePad.Notes.COLUMN_NAME_CREATE_DATE,      // 3
-            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 4
-            NotePad.Notes.COLUMN_NAME_STATUS            // 5
+            NotePad.Notes._ID,                          // 0: 主键 ID
+            NotePad.Notes.COLUMN_NAME_TITLE,            // 1: 标题
+            NotePad.Notes.COLUMN_NAME_NOTE,             // 2: 正文
+            NotePad.Notes.COLUMN_NAME_CREATE_DATE,      // 3: 创建时间
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 4: 修改时间
+            NotePad.Notes.COLUMN_NAME_STATUS            // 5: 生命周期状态
     };
 
+    /**
+     * 热力图单日网格单元数据模型，记录某一自然日的时间范围、活跃次数与网格坐标。
+     */
     public static class DayCell {
-        public String dateKey; // yyyy-MM-dd
+        /** 标准化日期键值，格式为 {@code yyyy-MM-dd}。 */
+        public String dateKey;
+        /** 当天起始毫秒时间戳（00:00:00.000）。 */
         public long startMs;
+        /** 当天结束毫秒时间戳（23:59:59.999）。 */
         public long endMs;
+        /** 当天内创建或修改的便签活动总次数。 */
         public int count;
-        public int level; // 0..4
-        public int col;   // 0..15
-        public int row;   // 0..6 (0 = Sunday .. 6 = Saturday)
+        /** 映射后的热力等级（0..4，0 表示无活动，4 表示最高活跃）。 */
+        public int level;
+        /** 所属周列索引（0..15，超出窗口前导补齐部分为 -1）。 */
+        public int col;
+        /** 所属星期行索引（0..6，0 代表周日，6 代表周六）。 */
+        public int row;
     }
 
+    /**
+     * 便签统计汇总结果模型，供洞察弹窗与热力图视图直接消费。
+     */
     public static class StatsResult {
+        /** 活跃状态（收件箱）便签数。 */
         public int activeCount;
+        /** 已归档状态便签数。 */
         public int archivedCount;
+        /** 已移入废纸篓便签数（不计入正文与热力统计）。 */
         public int trashedCount;
-        public int totalNotes; // active + archived
+        /** 有效知识库便签总数（{@code activeCount + archivedCount}）。 */
+        public int totalNotes;
+        /** 有效便签标题与正文的累计字符数。 */
         public long totalChars;
+        /** 当前连续活跃天数（从今天或昨天向前连续计数的最长天数）。 */
         public int currentStreak;
+        /** 112 天窗口内的历史最长连续活跃天数。 */
         public int longestStreak;
+        /** 已勾选完成的待办事项总数。 */
         public int todoChecked;
+        /** 全部待办事项总数（含已勾选与未勾选）。 */
         public int todoTotal;
-        public int todoRate; // 0..100 %
+        /** 待办事项完成率百分比（0..100）。 */
+        public int todoRate;
+        /** 最近 112 天的日历单元数组，{@code cells[111]} 代表今天，{@code cells[0]} 代表 111 天前。 */
         public DayCell[] cells = new DayCell[TOTAL_DAYS];
+        /** 112 天热力图窗口内的总创建/编辑活跃次数。 */
         public int totalHeatmapEdits;
     }
 
+    /** 纯静态工具类禁止实例化。 */
     private NoteStatsHelper() {}
 
     /**
-     * Calculates the intensity level (0..4) based on note edit/creation count.
+     * 将单日便签创建/编辑次数映射为 5 级热力颜色强度等级（0..4）。
+     *
+     * @param count 单日活跃次数（允许 {@code <= 0}）
+     * @return 热力等级：{@code 0}（0 次）、{@code 1}（1 次）、{@code 2}（2~3 次）、{@code 3}（4~5 次）、{@code 4}（6 次及以上）
      */
     public static int countToLevel(int count) {
         if (count <= 0) return 0;
@@ -87,41 +129,45 @@ public final class NoteStatsHelper {
     }
 
     /**
-     * Aggregates stats by querying all notes from the database.
+     * 以当前系统时间为基准，查询全部便签并聚合统计结果。
      *
-     * @param resolver ContentResolver instance.
-     * @return Fully populated StatsResult.
+     * @param resolver 用于查询便签数据库的内容解析器
+     * @return 填充完整的 {@link StatsResult} 汇总对象
      */
     public static StatsResult computeStats(ContentResolver resolver) {
         return computeStats(resolver, System.currentTimeMillis());
     }
 
     /**
-     * Aggregates stats anchored to a specific reference timestamp (useful for testing).
+     * 以指定参考时间戳为“今天”锚点，查询全部便签并聚合 112 天热力图与各项统计指标。
+     * <p>
+     * 提取 {@code nowMs} 参数便于单元测试固定时间窗口进行确定性断言。
+     *
+     * @param resolver 用于查询便签数据库的内容解析器
+     * @param nowMs 用作“今天”基准的毫秒时间戳
+     * @return 填充完整的 {@link StatsResult} 汇总对象
      */
     public static StatsResult computeStats(ContentResolver resolver, long nowMs) {
         StatsResult result = new StatsResult();
 
-        // 1. Initialize 112 calendar day cells backwards from today
+        // 1. 从基准日倒推初始化 112 个日历单元，并将列索引对齐到周日..周六标准日历周
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(nowMs);
-        int todayRow = cal.get(Calendar.DAY_OF_WEEK) - 1; // 0 = Sunday .. 6 = Saturday
-        // Normalize to end of day today: 23:59:59.999
+        int todayRow = cal.get(Calendar.DAY_OF_WEEK) - 1; // 0 = 周日 .. 6 = 周六
+        // 规范化到当天最后一毫秒 23:59:59.999
         cal.set(Calendar.HOUR_OF_DAY, 23);
         cal.set(Calendar.MINUTE, 59);
         cal.set(Calendar.SECOND, 59);
         cal.set(Calendar.MILLISECOND, 999);
 
-        // Map dateKey ("yyyy-MM-dd") to cell index for fast matching
+        // 建立 yyyy-MM-dd -> cells 下标的快速索引表
         Map<String, Integer> dateKeyToIndex = new HashMap<String, Integer>();
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
 
-        // We fill cells such that cell[111] is today, cell[0] is 111 days ago.
-        // Columns 0..15 align strictly to Sunday..Saturday calendar weeks.
+        // cells[111] 固定为今天，cells[0] 为 111 天前；前导不足一整周的日期 col 置为 -1
         int leadingOverflow = 6 - todayRow;
         for (int i = TOTAL_DAYS - 1; i >= 0; i--) {
             long endMs = cal.getTimeInMillis();
-            // Start of this day
             cal.set(Calendar.HOUR_OF_DAY, 0);
             cal.set(Calendar.MINUTE, 0);
             cal.set(Calendar.SECOND, 0);
@@ -137,7 +183,7 @@ public final class NoteStatsHelper {
             cell.count = 0;
             cell.level = 0;
 
-            int dayOfWeek = cal.get(Calendar.DAY_OF_WEEK); // 1 = Sunday ... 7 = Saturday
+            int dayOfWeek = cal.get(Calendar.DAY_OF_WEEK); // 1 = 周日 ... 7 = 周六
             cell.row = dayOfWeek - 1;
             int offsetInGrid = i - leadingOverflow;
             cell.col = (offsetInGrid >= 0) ? (offsetInGrid / DAYS_PER_WEEK) : -1;
@@ -145,7 +191,7 @@ public final class NoteStatsHelper {
             result.cells[i] = cell;
             dateKeyToIndex.put(dateKey, i);
 
-            // Move to previous day
+            // 向前回退一天
             cal.add(Calendar.DAY_OF_YEAR, -1);
             cal.set(Calendar.HOUR_OF_DAY, 23);
             cal.set(Calendar.MINUTE, 59);
@@ -153,7 +199,7 @@ public final class NoteStatsHelper {
             cal.set(Calendar.MILLISECOND, 999);
         }
 
-        // 2. Query database
+        // 2. 查询全量便签并累加状态计数、字数、待办及热力图活跃桶
         Cursor cursor = resolver.query(
                 NotePad.Notes.CONTENT_URI,
                 STATS_PROJECTION,
@@ -173,22 +219,22 @@ public final class NoteStatsHelper {
 
                     if (status == NotePad.Notes.STATUS_TRASHED) {
                         result.trashedCount++;
-                        continue; // Trashed notes excluded from insights and streaks
+                        continue; // 废纸篓便签不纳入知识洞察、字数、待办与连续记录统计
                     } else if (status == NotePad.Notes.STATUS_ARCHIVED) {
                         result.archivedCount++;
                     } else {
                         result.activeCount++;
                     }
 
-                    // Word / character metrics
+                    // 累加有效便签字数
                     result.totalChars += title.length() + body.length();
 
-                    // Todo metrics
+                    // 累加待办完成与总条数
                     int[] todos = TodoHelper.countTodos(body);
                     result.todoChecked += todos[0];
                     result.todoTotal += todos[1];
 
-                    // Heatmap buckets: credit both created and modified days so counts match day filter
+                    // 热力图分桶：分别记录创建日与非同日的修改日，保证与按日筛选点击结果一致
                     String createdKey = (created > 0) ? sdf.format(new Date(created)) : null;
                     String modifiedKey = (modified > 0) ? sdf.format(new Date(modified)) : null;
                     if (createdKey != null) {
@@ -213,20 +259,19 @@ public final class NoteStatsHelper {
 
         result.totalNotes = result.activeCount + result.archivedCount;
 
-        // Todo rate
+        // 计算待办事项完成率（四舍五入百分比）
         if (result.todoTotal > 0) {
             result.todoRate = Math.round(((float) result.todoChecked / result.todoTotal) * 100f);
         } else {
             result.todoRate = 0;
         }
 
-        // 3. Compute levels for each day cell
+        // 3. 将每日活跃次数映射为 0..4 热力等级
         for (int i = 0; i < TOTAL_DAYS; i++) {
             result.cells[i].level = countToLevel(result.cells[i].count);
         }
 
-        // 4. Compute Current Streak and Longest Streak
-        // cell[111] is today, cell[110] is yesterday
+        // 4. 计算当前连续天数（若今天暂无记录但昨天有记录，仍从昨天起延续计算）与窗口最长连续天数
         int todayIndex = TOTAL_DAYS - 1;
         int currentStreak = 0;
         int checkIndex = todayIndex;
@@ -237,7 +282,7 @@ public final class NoteStatsHelper {
                 checkIndex--;
             }
         } else if (todayIndex > 0 && result.cells[todayIndex - 1].count > 0) {
-            // Count from yesterday
+            // 今天尚未编辑时允许从昨天向前统计未中断的连续天数
             checkIndex = todayIndex - 1;
             while (checkIndex >= 0 && result.cells[checkIndex].count > 0) {
                 currentStreak++;
@@ -246,7 +291,7 @@ public final class NoteStatsHelper {
         }
         result.currentStreak = currentStreak;
 
-        // Longest Streak across all 112 days
+        // 遍历 112 天窗口求解最长连续活跃天数
         int longest = 0;
         int tempStreak = 0;
         for (int i = 0; i < TOTAL_DAYS; i++) {

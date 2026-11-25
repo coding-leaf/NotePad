@@ -27,7 +27,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -41,16 +40,21 @@ import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.util.RichTextSpanHelper;
 import com.example.android.notepad.util.TagHelper;
 import com.example.android.notepad.util.TodoHelper;
+import com.example.android.notepad.util.UiInsetsHelper;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
 /**
- * Flomo-inspired serendipitous "Random Walk" (随机漫步) review card dialog.
+ * “随机漫步”历史笔记回顾卡片弹窗。
+ * <p>
+ * 从全部笔记及已归档笔记中随机抽取一条记录，按原纸张配色、分类、结构化标签与富文本样式渲染回顾卡片，
+ * 支持一键直达编辑、换一篇继续漫步，以及基于 {@link UiInsetsHelper} 的横竖屏与大屏窗口自适应。
  */
 public final class RandomWalkDialog {
 
+    /** 随机抽取单条笔记所需的数据库查询投影列。 */
     private static final String[] PROJECTION = new String[] {
             NotePad.Notes._ID,                          // 0
             NotePad.Notes.COLUMN_NAME_TITLE,            // 1
@@ -63,12 +67,24 @@ public final class RandomWalkDialog {
             NotePad.Notes.COLUMN_NAME_STYLE_SPANS       // 8
     };
 
-    private RandomWalkDialog() {}
+    private RandomWalkDialog() {
+    }
 
+    /**
+     * 打开随机漫步回顾弹窗（不排除任何笔记 ID）。
+     *
+     * @param activity 宿主 Activity，用于发起查询、构建视图与跳转编辑页
+     */
     public static void show(final Activity activity) {
         showRandomNote(activity, -1);
     }
 
+    /**
+     * 查询一条随机历史笔记并弹出渲染卡片，尽量避开上一次展示的笔记。
+     *
+     * @param activity  宿主 Activity
+     * @param excludeId 需要尽量避开的笔记 ID；传 {@code -1} 表示不排除
+     */
     private static void showRandomNote(final Activity activity, final long excludeId) {
         String selection = "(status IS NULL OR status = 0 OR status = 1)";
         String[] selectionArgs = null;
@@ -77,7 +93,6 @@ public final class RandomWalkDialog {
             selectionArgs = new String[] { String.valueOf(excludeId) };
         }
 
-        // Query a random note from active or archived database
         Cursor cursor = activity.getContentResolver().query(
                 NotePad.Notes.CONTENT_URI,
                 PROJECTION,
@@ -87,8 +102,10 @@ public final class RandomWalkDialog {
         );
 
         if (cursor == null || !cursor.moveToFirst()) {
-            if (cursor != null) cursor.close();
-            // Try again without exclusion if possible
+            if (cursor != null) {
+                cursor.close();
+            }
+            // 若排除当前笔记后无其余结果，则回退为允许重复抽取自身
             if (excludeId > 0) {
                 showRandomNote(activity, -1);
                 return;
@@ -107,28 +124,25 @@ public final class RandomWalkDialog {
         final String styleSpansJson = cursor.isNull(8) ? "" : cursor.getString(8);
         cursor.close();
 
-        // Calculate days ago
         long now = System.currentTimeMillis();
         long diffMs = Math.max(0, now - created);
         long daysAgo = diffMs / (1000L * 60 * 60 * 24);
 
-        float density = activity.getResources().getDisplayMetrics().density;
-
-        // Build Dialog View
+        // 构建圆角卡片主体
         LinearLayout cardContainer = new LinearLayout(activity);
         cardContainer.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (18 * density);
+        int pad = UiInsetsHelper.dpToPx(activity, 18f);
         cardContainer.setPadding(pad, pad, pad, pad);
 
-        // Tint background matching note color
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setCornerRadius(16 * density);
+        cardBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 16f));
         cardBg.setColor(CardColorHelper.getFillColor(color));
-        cardBg.setStroke(Math.max(1, (int) (1 * density)), CardColorHelper.getStrokeColor(color));
-        cardContainer.setBackgroundDrawable(cardBg);
+        cardBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)),
+                CardColorHelper.getStrokeColor(color));
+        cardContainer.setBackground(cardBg);
 
-        // Header: Days ago badge
+        // 顶部时间距今标识
         TextView metaView = new TextView(activity);
         String daysAgoStr = (daysAgo == 0)
                 ? activity.getString(R.string.random_walk_today)
@@ -140,7 +154,7 @@ public final class RandomWalkDialog {
         metaView.setTextSize(12);
         cardContainer.addView(metaView);
 
-        // Title
+        // 笔记标题
         TextView titleView = new TextView(activity);
         titleView.setText(!TextUtils.isEmpty(title)
                 ? title
@@ -148,21 +162,22 @@ public final class RandomWalkDialog {
         titleView.setTextColor(0xFF0F172A);
         titleView.setTextSize(18);
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        titleView.setPadding(0, (int) (8 * density), 0, (int) (4 * density));
+        titleView.setPadding(0, UiInsetsHelper.dpToPx(activity, 8f),
+                0, UiInsetsHelper.dpToPx(activity, 4f));
         cardContainer.addView(titleView);
 
-        // Category Tag if present
+        // 所属笔记本分类
         if (!TextUtils.isEmpty(category)) {
             TextView catView = new TextView(activity);
             catView.setText(activity.getString(R.string.random_walk_tag_format, category));
             catView.setTextColor(0xFF2563EB);
             catView.setTextSize(12);
             catView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            catView.setPadding(0, 0, 0, (int) (4 * density));
+            catView.setPadding(0, 0, 0, UiInsetsHelper.dpToPx(activity, 4f));
             cardContainer.addView(catView);
         }
 
-        // Structured #tags if present
+        // 结构化多标签
         String formattedTags = TagHelper.formatTagsForDisplay(tagsCsv, 0);
         if (!TextUtils.isEmpty(formattedTags)) {
             TextView tagsView = new TextView(activity);
@@ -170,17 +185,18 @@ public final class RandomWalkDialog {
             tagsView.setTextColor(0xFF0F766E);
             tagsView.setTextSize(12);
             tagsView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            tagsView.setPadding(0, 0, 0, (int) (6 * density));
+            tagsView.setPadding(0, 0, 0, UiInsetsHelper.dpToPx(activity, 6f));
             cardContainer.addView(tagsView);
         }
 
-        // Divider
+        // 分割线
         View div = new View(activity);
         div.setBackgroundColor(0xFFE2E8F0);
         cardContainer.addView(div, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, (int) (1 * density)));
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                Math.max(1, UiInsetsHelper.dpToPx(activity, 1f))));
 
-        // Body ScrollView with WYSIWYG rich-text and todo completed spans
+        // 可滚动的富文本正文区（按屏幕安全高度自适应封顶）
         ScrollView scrollView = new ScrollView(activity);
         TextView bodyView = new TextView(activity);
         if (!TextUtils.isEmpty(note)) {
@@ -193,18 +209,22 @@ public final class RandomWalkDialog {
         }
         bodyView.setTextColor(0xFF334155);
         bodyView.setTextSize(14);
-        bodyView.setLineSpacing(4 * density, 1.2f);
-        bodyView.setPadding(0, (int) (10 * density), 0, (int) (10 * density));
+        bodyView.setLineSpacing(UiInsetsHelper.dpToPx(activity, 4f), 1.2f);
+        int bodyPadV = UiInsetsHelper.dpToPx(activity, 10f);
+        bodyView.setPadding(0, bodyPadV, 0, bodyPadV);
         scrollView.addView(bodyView);
 
+        int adaptiveBodyHeight = Math.min(
+                UiInsetsHelper.dpToPx(activity, 200f),
+                Math.max(UiInsetsHelper.dpToPx(activity, 96f),
+                        UiInsetsHelper.getSafeViewportHeightPx(activity) / 3));
         LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, (int) (180 * density));
+                LinearLayout.LayoutParams.MATCH_PARENT, adaptiveBodyHeight);
         cardContainer.addView(scrollView, scrollLp);
 
-        // Outer wrapper with padding
         LinearLayout dialogWrapper = new LinearLayout(activity);
         dialogWrapper.setOrientation(LinearLayout.VERTICAL);
-        int outerPad = (int) (16 * density);
+        int outerPad = UiInsetsHelper.dpToPx(activity, 16f);
         dialogWrapper.setPadding(outerPad, outerPad, outerPad, 0);
         dialogWrapper.addView(cardContainer);
 
@@ -220,13 +240,14 @@ public final class RandomWalkDialog {
                         activity.startActivity(editIntent);
                     }
                 })
-                .setNeutralButton(R.string.random_walk_next, null) // Overridden below to prevent auto-dismiss
+                .setNeutralButton(R.string.random_walk_next, null)
                 .setNegativeButton(R.string.random_walk_close, null)
                 .create();
 
         dialog.show();
+        UiInsetsHelper.applyResponsiveDialogWindow(dialog, 0.92f, 0, 0.85f);
 
-        // Override Neutral button to re-fetch without dismissing dialog
+        // 接管“换一篇”按钮点击事件，切换随机笔记而不留多余弹窗栈
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

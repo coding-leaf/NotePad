@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 笔记本白色卡片主体（位于 66x66 安全区内） -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,27L74,27C77.31,27 80,29.69 80,33L80,75C80,78.31 77.31,81 74,81L34,81C30.69,81 28,78.31 28,75L28,33C28,29.69 30.69,27 34,27Z" />
+    <!-- 左侧装订线底色条 -->
+    <path
+        android:fillColor="#DBEAFE"
+        android:pathData="M34,27L38,27L38,81L34,81C30.69,81 28,78.31 28,75L28,33C28,29.69 30.69,27 34,27Z" />
+    <!-- 右上角蓝色书签角标 -->
+    <path
+        android:fillColor="#1D4ED8"
+        android:pathData="M62,27L71,27L71,43L66.5,39.5L62,43Z" />
+    <!-- 笔记横线装饰 -->
+    <path
+        android:fillColor="#2563EB"
+        android:pathData="M43,43L57,43C58.1,43 59,43.9 59,45C59,46.1 58.1,47 57,47L43,47C41.9,47 41,46.1 41,45C41,43.9 41.9,43 43,43Z" />
+    <path
+        android:fillColor="#60A5FA"
+        android:pathData="M43,53L71,53C72.1,53 73,53.9 73,55C73,56.1 72.1,57 71,57L43,57C41.9,57 41,56.1 41,55C41,53.9 41.9,53 43,53Z" />
+    <path
+        android:fillColor="#93C5FD"
+        android:pathData="M43,63L65,63C66.1,63 67,63.9 67,65C67,66.1 66.1,67 65,67L43,67C41.9,67 41,66.1 41,65C41,63.9 41.9,63 43,63Z" />
+</vector>

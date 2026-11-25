@@ -23,30 +23,58 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.util.DisplayMetrics;
+import android.graphics.drawable.InsetDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
-import android.view.WindowManager;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.example.android.notepad.R;
 import com.example.android.notepad.data.NoteStatsHelper;
+import com.example.android.notepad.util.UiInsetsHelper;
 
 /**
- * Secondary-menu dialog hosting the 4 knowledge statistics cards and the 16x7 Canvas Heatmap
- * with one-tap day filtering.
+ * “数据统计与记录热力图”二级弹窗。
+ * <p>
+ * 汇总展示累计笔记数、累计字数、连续记录天数与待办完成率 4 项知识指标，
+ * 并内嵌 {@link HeatmapView} 16×7 活跃度网格，支持点按任意日期格即时反向筛选对应日笔记。
+ * 弹窗主体使用 {@link ScrollView} 配合 {@link UiInsetsHelper#applyResponsiveDialogWindow}，
+ * 确保在横屏、小屏或平板设备上均不裁切且具备 48dp 无障碍触控热区。
  */
 public final class InsightsHeatmapDialog {
 
+    /**
+     * 统计弹窗的日期筛选交互回调接口，由 {@link com.example.android.notepad.NotesList} 实现。
+     */
     public interface OnInsightsActionListener {
+        /**
+         * 用户确认按热力图选中的某一天筛选主列表笔记时触发。
+         *
+         * @param dayStartMs 该日零点起始时间戳（毫秒）
+         * @param dayEndMs   该日末尾结束时间戳（毫秒）
+         * @param dateKey    日期文本键（如 {@code 2026-11-23}）
+         * @param count      该日记录条数
+         */
         void onApplyDateFilter(long dayStartMs, long dayEndMs, String dateKey, int count);
+
+        /**
+         * 用户点击清除当前已激活的日期筛选时触发。
+         */
         void onClearDateFilter();
     }
 
-    private InsightsHeatmapDialog() {}
+    private InsightsHeatmapDialog() {
+    }
 
+    /**
+     * 计算最新统计指标并展示热力图分析弹窗。
+     *
+     * @param activity         宿主 Activity
+     * @param activeDayStartMs 当前列表已激活的筛选日零点时间戳（未激活时传 {@code 0}）
+     * @param listener         日期筛选操作回调监听器
+     */
     public static void show(final Activity activity,
                             final long activeDayStartMs,
                             final OnInsightsActionListener listener) {
@@ -59,24 +87,22 @@ public final class InsightsHeatmapDialog {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
 
-        final float density = activity.getResources().getDisplayMetrics().density;
-
-        // Root card sheet
+        // 外层圆角卡片容器
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable rootBg = new GradientDrawable();
         rootBg.setShape(GradientDrawable.RECTANGLE);
-        rootBg.setCornerRadius(18 * density);
+        rootBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 18f));
         rootBg.setColor(0xFFF8FAFC);
-        root.setBackgroundDrawable(rootBg);
-        int pad = (int) (16 * density);
-        root.setPadding(pad, (int) (14 * density), pad, pad);
+        root.setBackground(rootBg);
+        int pad = UiInsetsHelper.dpToPx(activity, 16f);
+        root.setPadding(pad, UiInsetsHelper.dpToPx(activity, 12f), pad, pad);
 
-        // 1. Header bar
+        // 1. 顶部标题栏与关闭按钮（保证 48dp 触控热区）
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setPadding(0, 0, 0, (int) (12 * density));
+        headerRow.setPadding(0, 0, 0, UiInsetsHelper.dpToPx(activity, 8f));
 
         TextView titleView = new TextView(activity);
         titleView.setText(R.string.insights_dialog_title);
@@ -88,34 +114,42 @@ public final class InsightsHeatmapDialog {
 
         TextView btnClose = new TextView(activity);
         btnClose.setText(R.string.batch_action_close);
+        btnClose.setContentDescription(activity.getString(R.string.insights_close));
         btnClose.setTextColor(0xFF475569);
         btnClose.setTextSize(16);
         btnClose.setGravity(Gravity.CENTER);
-        int closeSize = (int) (30 * density);
+        int closeTouchSize = UiInsetsHelper.dpToPx(activity, 48f);
+        int closeInset = UiInsetsHelper.dpToPx(activity, 8f);
         GradientDrawable closeBg = new GradientDrawable();
         closeBg.setShape(GradientDrawable.OVAL);
         closeBg.setColor(0xFFE2E8F0);
-        btnClose.setBackgroundDrawable(closeBg);
+        btnClose.setBackground(new InsetDrawable(closeBg, closeInset));
         btnClose.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 dialog.dismiss();
             }
         });
-        headerRow.addView(btnClose, new LinearLayout.LayoutParams(closeSize, closeSize));
+        headerRow.addView(btnClose, new LinearLayout.LayoutParams(closeTouchSize, closeTouchSize));
         root.addView(headerRow);
 
-        // 2. Four Metrics Card
+        // 2. 中部可滚动内容区（横屏矮屏幕下自动滚动，避免指标卡片或热力图被裁切）
+        ScrollView scrollView = new ScrollView(activity);
+        scrollView.setVerticalScrollBarEnabled(false);
+        LinearLayout scrollBody = new LinearLayout(activity);
+        scrollBody.setOrientation(LinearLayout.VERTICAL);
+
+        // 四项核心知识统计指标卡片
         LinearLayout metricsCard = new LinearLayout(activity);
         metricsCard.setOrientation(LinearLayout.HORIZONTAL);
         metricsCard.setBaselineAligned(false);
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setCornerRadius(14 * density);
+        cardBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 14f));
         cardBg.setColor(0xFFFFFFFF);
-        cardBg.setStroke(Math.max(1, (int) (1 * density)), 0xFFE2E8F0);
-        metricsCard.setBackgroundDrawable(cardBg);
-        int mPad = (int) (12 * density);
+        cardBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFE2E8F0);
+        metricsCard.setBackground(cardBg);
+        int mPad = UiInsetsHelper.dpToPx(activity, 12f);
         metricsCard.setPadding(mPad / 2, mPad, mPad / 2, mPad);
 
         metricsCard.addView(createMetricItem(activity,
@@ -137,35 +171,40 @@ public final class InsightsHeatmapDialog {
 
         LinearLayout.LayoutParams metricsLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        metricsLp.bottomMargin = (int) (12 * density);
-        root.addView(metricsCard, metricsLp);
+        metricsLp.bottomMargin = UiInsetsHelper.dpToPx(activity, 12f);
+        scrollBody.addView(metricsCard, metricsLp);
 
-        // 3. Heatmap Card Container
+        // 热力图卡片容器
         LinearLayout heatmapCard = new LinearLayout(activity);
         heatmapCard.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable hmBg = new GradientDrawable();
         hmBg.setShape(GradientDrawable.RECTANGLE);
-        hmBg.setCornerRadius(14 * density);
+        hmBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 14f));
         hmBg.setColor(0xFFFFFFFF);
-        hmBg.setStroke(Math.max(1, (int) (1 * density)), 0xFFE2E8F0);
-        heatmapCard.setBackgroundDrawable(hmBg);
-        int hmPadH = (int) (10 * density);
-        int hmPadV = (int) (10 * density);
-        heatmapCard.setPadding(hmPadH, hmPadV, hmPadH, hmPadV);
+        hmBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFE2E8F0);
+        heatmapCard.setBackground(hmBg);
+        int hmPad = UiInsetsHelper.dpToPx(activity, 10f);
+        heatmapCard.setPadding(hmPad, hmPad, hmPad, hmPad);
 
         final HeatmapView heatmapView = new HeatmapView(activity);
-        heatmapView.setPadding((int) (4 * density), (int) (4 * density),
-                (int) (4 * density), (int) (4 * density));
+        int hvPad = UiInsetsHelper.dpToPx(activity, 4f);
+        heatmapView.setPadding(hvPad, hvPad, hvPad, hvPad);
         heatmapView.setDayCells(stats.cells);
         heatmapCard.addView(heatmapView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         LinearLayout.LayoutParams hmCardLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hmCardLp.bottomMargin = (int) (12 * density);
-        root.addView(heatmapCard, hmCardLp);
+        hmCardLp.bottomMargin = UiInsetsHelper.dpToPx(activity, 10f);
+        scrollBody.addView(heatmapCard, hmCardLp);
 
-        // 4. Interactive Selected Date Row + Filter Action
+        scrollView.addView(scrollBody);
+        root.addView(scrollView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                1.0f));
+
+        // 3. 底部选中日期提示与筛选动作按钮（固定于底部不随内容滚出）
         LinearLayout actionRow = new LinearLayout(activity);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -178,26 +217,28 @@ public final class InsightsHeatmapDialog {
 
         final TextView btnAction = new TextView(activity);
         btnAction.setTextSize(12);
+        btnAction.setGravity(Gravity.CENTER);
+        btnAction.setMinHeight(UiInsetsHelper.dpToPx(activity, 48f));
         btnAction.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        btnAction.setPadding((int) (12 * density), (int) (6 * density),
-                (int) (12 * density), (int) (6 * density));
+        int btnPadH = UiInsetsHelper.dpToPx(activity, 14f);
+        int btnInsetV = UiInsetsHelper.dpToPx(activity, 6f);
+        btnAction.setPadding(btnPadH, btnInsetV, btnPadH, btnInsetV);
         GradientDrawable actionBg = new GradientDrawable();
         actionBg.setShape(GradientDrawable.RECTANGLE);
-        actionBg.setCornerRadius(12 * density);
+        actionBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 12f));
         actionBg.setColor(0xFF2563EB);
-        btnAction.setBackgroundDrawable(actionBg);
+        btnAction.setBackground(new InsetDrawable(actionBg, 0, btnInsetV, 0, btnInsetV));
         btnAction.setTextColor(Color.WHITE);
         btnAction.setVisibility(View.GONE);
         actionRow.addView(btnAction);
 
         root.addView(actionRow);
 
-        // Track currently selected day inside dialog
+        // 跟踪弹窗内当前选中的日期格状态
         final long[] selectedRange = new long[] { 0L, 0L };
         final String[] selectedDateKey = new String[] { null };
         final int[] selectedCount = new int[] { 0 };
 
-        // Sync existing active date filter if any
         if (activeDayStartMs > 0 && stats.cells != null) {
             for (int i = 0; i < stats.cells.length; i++) {
                 if (stats.cells[i].startMs == activeDayStartMs) {
@@ -271,16 +312,19 @@ public final class InsightsHeatmapDialog {
         });
 
         dialog.setContentView(root);
-        if (dialog.getWindow() != null) {
-            DisplayMetrics dm = activity.getResources().getDisplayMetrics();
-            WindowManager.LayoutParams wlp = dialog.getWindow().getAttributes();
-            wlp.width = (int) (dm.widthPixels * 0.94f);
-            wlp.height = WindowManager.LayoutParams.WRAP_CONTENT;
-            dialog.getWindow().setAttributes(wlp);
-        }
+        UiInsetsHelper.applyResponsiveDialogWindow(dialog, 0.94f, 0, 0.85f);
         dialog.show();
     }
 
+    /**
+     * 创建单个统计数字与说明标签垂直居中的指标项视图。
+     *
+     * @param context    上下文对象
+     * @param value      顶部大号指标数值文案
+     * @param label      底部指标名称文案
+     * @param valueColor 数值高亮颜色（ARGB）
+     * @return 构建完成的指标项容器
+     */
     private static LinearLayout createMetricItem(Context context, String value, String label, int valueColor) {
         LinearLayout item = new LinearLayout(context);
         item.setOrientation(LinearLayout.VERTICAL);

@@ -26,34 +26,61 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Encapsulates todo checklist, bullet list, and numbered list parsing, prefix toggling,
- * auto-continuation on Enter, and isolated strikethrough styling.
+ * 待办清单（Checklist）、无序项目符号列表（Bullet）与有序编号列表（Numbered）辅助工具类。
+ * <p>
+ * 负责行前缀切换（互斥替换而非叠加）、回车智能续行与退格退出列表、正文点击复选框快捷切换，
+ * 以及为已完成待办行（{@code ☑}）隔离式绑定删除线与灰化前景色。
+ * <p>
+ * 重要架构约束：已完成待办样式必须使用专属标记子类 {@link TodoStrikethroughSpan} 与
+ * {@link TodoForegroundColorSpan}，绝不按平台基类清理 Span，以免误删用户在编辑器中添加的富文本样式。
+ * <p>
+ * 主要协作模块：{@link com.example.android.notepad.NoteEditor}、
+ * {@link NoteCardRenderer}、{@link com.example.android.notepad.data.NoteStatsHelper}。
  */
 public final class TodoHelper {
 
+    /** 未完成待办行前缀（{@code "☐ "}）。 */
     public static final String TODO_UNCHECKED_PREFIX = "\u2610 "; // ☐ 
+
+    /** 已完成待办行前缀（{@code "☑ "}）。 */
     public static final String TODO_CHECKED_PREFIX = "\u2611 ";   // ☑ 
+
+    /** 无序项目符号列表行前缀（{@code "• "}）。 */
     public static final String BULLET_PREFIX = "\u2022 ";         // • 
+
+    /** 有序列表默认起始前缀。 */
     private static final String DEFAULT_NUMBER_PREFIX = "1. ";
+
+    /** 匹配行首有序编号前缀（如 {@code "1. "}、{@code "12. "}）的正则表达式。 */
     private static final Pattern NUMBERED_PREFIX_PATTERN = Pattern.compile("^(\\d+)\\. ");
 
-    /** Dedicated strikethrough span for completed todos so user spans are never cleared. */
+    /**
+     * 已完成待办专用的删除线 Span 标记子类，与用户手动设置的富文本删除线隔离。
+     */
     public static class TodoStrikethroughSpan extends StrikethroughSpan {}
 
-    /** Dedicated foreground color span for completed todos so user spans are never cleared. */
+    /**
+     * 已完成待办专用的文字前景色 Span 标记子类，与用户手动设置的富文本颜色隔离。
+     */
     public static class TodoForegroundColorSpan extends ForegroundColorSpan {
+        /**
+         * 构造待办已完成前景色 Span。
+         *
+         * @param color ARGB 前景色值
+         */
         public TodoForegroundColorSpan(int color) {
             super(color);
         }
     }
 
+    /** 纯静态工具类禁止实例化。 */
     private TodoHelper() {}
 
     /**
-     * Counts checked (☑) and total (☐ + ☑) todo items in a note body.
+     * 统计便签正文中的已完成待办数（{@code ☑}）与待办总数（{@code ☐ + ☑}）。
      *
-     * @param noteText The note body text.
-     * @return An int[2] array where [0] is checkedCount and [1] is totalCount.
+     * @param noteText 便签正文文本，允许为 {@code null} 或空串
+     * @return 长度为 2 的整型数组：{@code [0]} 为已完成数，{@code [1]} 为待办总条数
      */
     public static int[] countTodos(String noteText) {
         int checked = 0;
@@ -75,10 +102,10 @@ public final class TodoHelper {
     }
 
     /**
-     * Toggles the todo checkbox prefix ("☐ " <-> "☑ ") on the current cursor line,
-     * or inserts "☐ " if the line does not yet have a todo prefix.
+     * 切换当前光标所在行的待办复选框状态（{@code "☐ " <-> "☑ "}）；
+     * 若当前行尚无待办前缀，则在行首插入 {@code "☐ "}（若存在项目符号/编号前缀则先互斥替换）。
      *
-     * @param editText The target EditText.
+     * @param editText 目标正文编辑器控件，为 {@code null} 时安全忽略
      */
     public static void toggleCurrentLineTodo(EditText editText) {
         if (editText == null || editText.getText() == null) {
@@ -122,10 +149,10 @@ public final class TodoHelper {
     }
 
     /**
-     * Toggles the bullet list prefix ("• ") on the current cursor line, cleanly replacing
-     * any existing todo or numbered list prefix instead of stacking prefixes.
+     * 切换当前光标所在行的无序项目符号列表前缀（{@code "• "}）；
+     * 若当前行已有待办或编号前缀，则互斥替换而非叠加前缀。
      *
-     * @param editText The target EditText.
+     * @param editText 目标正文编辑器控件，为 {@code null} 时安全忽略
      */
     public static void toggleCurrentLineBullet(EditText editText) {
         if (editText == null || editText.getText() == null) {
@@ -163,10 +190,10 @@ public final class TodoHelper {
     }
 
     /**
-     * Toggles the numbered list prefix ("1. ") on the current cursor line, cleanly replacing
-     * any existing todo or bullet list prefix instead of stacking prefixes.
+     * 切换当前光标所在行的有序编号列表前缀（{@code "1. "}）；
+     * 若当前行已有待办或项目符号前缀，则互斥替换而非叠加前缀。
      *
-     * @param editText The target EditText.
+     * @param editText 目标正文编辑器控件，为 {@code null} 时安全忽略
      */
     public static void toggleCurrentLineNumbered(EditText editText) {
         if (editText == null || editText.getText() == null) {
@@ -205,6 +232,12 @@ public final class TodoHelper {
         applyTodoCompletedSpans(editable);
     }
 
+    /**
+     * 获取行首无序符号（{@code •}）或有序编号（{@code N. }）前缀长度，用于切换列表互斥替换。
+     *
+     * @param line 单行文本
+     * @return 前缀字符长度；无列表前缀时返回 {@code 0}
+     */
     private static int getListPrefixLength(String line) {
         if (line.startsWith(BULLET_PREFIX)) {
             return BULLET_PREFIX.length();
@@ -219,6 +252,12 @@ public final class TodoHelper {
         return 0;
     }
 
+    /**
+     * 获取行首任意块级前缀（待办复选框、无序符号或有序编号）的字符长度。
+     *
+     * @param line 单行文本
+     * @return 块级前缀字符长度；无前缀时返回 {@code 0}
+     */
     private static int getAnyBlockPrefixLength(String line) {
         if (line.startsWith(TODO_UNCHECKED_PREFIX)) {
             return TODO_UNCHECKED_PREFIX.length();
@@ -233,8 +272,11 @@ public final class TodoHelper {
     }
 
     /**
-     * Returns true if the line containing {@code cursorPos} starts with a todo checkbox prefix
-     * ("☐ " or "☑ ").
+     * 判断指定光标位置所在行是否以待办复选框前缀（{@code "☐ "} 或 {@code "☑ "}）开头。
+     *
+     * @param text 完整正文字符序列
+     * @param cursorPos 光标字符索引位置
+     * @return 若为待办行返回 {@code true}，否则返回 {@code false}
      */
     public static boolean isLineTodo(CharSequence text, int cursorPos) {
         String line = extractCurrentLine(text, cursorPos);
@@ -242,8 +284,11 @@ public final class TodoHelper {
     }
 
     /**
-     * Returns true if the line containing {@code cursorPos} starts with a bullet list prefix
-     * ("• ").
+     * 判断指定光标位置所在行是否以无序项目符号前缀（{@code "• "}）开头。
+     *
+     * @param text 完整正文字符序列
+     * @param cursorPos 光标字符索引位置
+     * @return 若为无序列表行返回 {@code true}，否则返回 {@code false}
      */
     public static boolean isLineBullet(CharSequence text, int cursorPos) {
         String line = extractCurrentLine(text, cursorPos);
@@ -251,14 +296,24 @@ public final class TodoHelper {
     }
 
     /**
-     * Returns true if the line containing {@code cursorPos} starts with a numbered list prefix
-     * matching {@code ^\d+\. }.
+     * 判断指定光标位置所在行是否匹配有序编号前缀（{@code ^\d+\. }）。
+     *
+     * @param text 完整正文字符序列
+     * @param cursorPos 光标字符索引位置
+     * @return 若为有序列表行返回 {@code true}，否则返回 {@code false}
      */
     public static boolean isLineNumbered(CharSequence text, int cursorPos) {
         String line = extractCurrentLine(text, cursorPos);
         return NUMBERED_PREFIX_PATTERN.matcher(line).find();
     }
 
+    /**
+     * 截取包含给定光标位置的那一整行文本（不含换行符）。
+     *
+     * @param text 完整文本序列
+     * @param cursorPos 光标位置（越界时会自动钳位）
+     * @return 当前行文本；输入为空时返回空串 {@code ""}
+     */
     private static String extractCurrentLine(CharSequence text, int cursorPos) {
         if (text == null || text.length() == 0) {
             return "";
@@ -274,11 +329,11 @@ public final class TodoHelper {
     }
 
     /**
-     * Checks if the user tapped directly on the leading ☐ or ☑ character of a line,
-     * and toggles its completion state if so.
+     * 检测用户点击正文后光标是否落在了某行开头的 {@code ☐} 或 {@code ☑} 复选框热区内（行首 0~2 字符偏移），
+     * 若命中则直接切换该待办项的完成状态。
      *
-     * @param editText The target EditText.
-     * @return true if a toggle was performed.
+     * @param editText 目标正文编辑器控件
+     * @return 若成功触发并执行了状态切换返回 {@code true}，否则返回 {@code false}
      */
     public static boolean handleEditorBodyTapForTodo(EditText editText) {
         if (editText == null || editText.getText() == null) {
@@ -286,6 +341,7 @@ public final class TodoHelper {
         }
         int selStart = editText.getSelectionStart();
         int selEnd = editText.getSelectionEnd();
+        // 存在范围选区时不触发复选框点击切换，避免干扰文本选择
         if (selStart < 0 || selStart != selEnd) {
             return false;
         }
@@ -304,11 +360,15 @@ public final class TodoHelper {
     }
 
     /**
-     * Handles smart Enter key continuation for todo checklist, bullet list, and numbered list lines.
+     * 在用户在编辑器按下回车换行后，为待办清单、无序列表与有序列表执行智能续行或空行自动退出。
+     * <ul>
+     *   <li>若上一行仅包含空前缀：清除该前缀与多余换行符，退出列表模式；</li>
+     *   <li>若上一行包含有效内容：在换行后的新行行首自动插入下一个前缀（有序列表自动递增编号）。</li>
+     * </ul>
      *
-     * @param editText The target EditText (may be null in unit tests).
-     * @param s The current editable.
-     * @param newlinePos The position where the newline character was inserted.
+     * @param editText 目标编辑器控件（单元测试场景下允许为 {@code null}）
+     * @param s 当前可编辑文本对象
+     * @param newlinePos 新插入的换行符 {@code '\n'} 所在字符索引
      */
     public static void handleTodoAutoContinuationOnNewline(EditText editText, Editable s, int newlinePos) {
         if (s == null || newlinePos < 0 || newlinePos >= s.length()) {
@@ -323,27 +383,27 @@ public final class TodoHelper {
 
         if (prevLine.equals(TODO_UNCHECKED_PREFIX) || prevLine.equals("\u2610")
                 || prevLine.equals(TODO_CHECKED_PREFIX) || prevLine.equals("\u2611")) {
-            // Empty todo line: clear the empty prefix and the extra newline to exit checklist mode
+            // 空待办行回车：删除空前缀和本次换行，退出待办列表模式
             s.delete(prevLineStart, newlinePos + 1);
             if (editText != null) {
                 editText.setSelection(Math.min(prevLineStart, s.length()));
             }
         } else if (prevLine.startsWith(TODO_UNCHECKED_PREFIX)
                 || prevLine.startsWith(TODO_CHECKED_PREFIX)) {
-            // Non-empty todo line: insert "☐ " at the start of the new line
+            // 非空待办行回车：在新行自动续接未完成复选框 "☐ "
             int insertPos = newlinePos + 1;
             s.insert(insertPos, TODO_UNCHECKED_PREFIX);
             if (editText != null) {
                 editText.setSelection(Math.min(insertPos + TODO_UNCHECKED_PREFIX.length(), s.length()));
             }
         } else if (prevLine.equals(BULLET_PREFIX) || prevLine.equals("\u2022")) {
-            // Empty bullet line: clear the prefix and exit bullet list mode
+            // 空无序列表行回车：清除前缀并退出列表模式
             s.delete(prevLineStart, newlinePos + 1);
             if (editText != null) {
                 editText.setSelection(Math.min(prevLineStart, s.length()));
             }
         } else if (prevLine.startsWith(BULLET_PREFIX)) {
-            // Non-empty bullet line: insert "• " on the new line
+            // 非空无序列表行回车：在新行续接 "• "
             int insertPos = newlinePos + 1;
             s.insert(insertPos, BULLET_PREFIX);
             if (editText != null) {
@@ -354,7 +414,7 @@ public final class TodoHelper {
             if (m.find()) {
                 String remainder = prevLine.substring(m.end());
                 if (remainder.trim().length() == 0) {
-                    // Empty numbered line: clear the prefix and exit numbered list mode
+                    // 空编号行回车：清除前缀并退出有序列表模式
                     s.delete(prevLineStart, newlinePos + 1);
                     if (editText != null) {
                         editText.setSelection(Math.min(prevLineStart, s.length()));
@@ -378,8 +438,12 @@ public final class TodoHelper {
     }
 
     /**
-     * Applies {@link TodoStrikethroughSpan} and {@link TodoForegroundColorSpan} to completed todo
-     * lines ("☑ ..."), removing only Todo*Span instances so user rich-text spans are preserved.
+     * 刷新所有已完成待办行（以 {@code ☑} 开头）的视觉删除线与灰化前景色。
+     * <p>
+     * 仅清理专属的 {@link TodoStrikethroughSpan} 与 {@link TodoForegroundColorSpan}，
+     * 确保不会破坏用户对正文施加的富文本颜色或删除线样式。
+     *
+     * @param editable 待刷新的可编辑文本对象，为 {@code null} 时安全返回
      */
     public static void applyTodoCompletedSpans(Editable editable) {
         if (editable == null) {

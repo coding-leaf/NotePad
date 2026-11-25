@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 大屏/平板端适当放宽水平留白，控制单行阅读宽度 -->
+    <dimen name="page_horizontal_padding">32dp</dimen>
+    <dimen name="list_card_horizontal_margin">48dp</dimen>
+    <dimen name="editor_horizontal_padding">48dp</dimen>
+    <dimen name="dialog_max_width">560dp</dimen>
+    <dimen name="title_editor_min_width">380dp</dimen>
+</resources>

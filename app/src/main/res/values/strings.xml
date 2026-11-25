@@ -92,10 +92,24 @@
     <!-- Category strings -->
     <string name="category_add_chip">+ 添加分类</string>
     <string name="menu_category">分类</string>
-    <string name="dialog_category_title">设置笔记本分类</string>
-    <string name="dialog_category_hint">输入笔记本分类名称（留空即未分类）</string>
-    <string name="dialog_category_clear">清除分类</string>
-    <string name="dialog_category_existing">点选已有笔记本快速应用：</string>
+    <string name="dialog_category_picker_title">选择分类</string>
+    <string name="dialog_category_add_action">+ 添加分类</string>
+    <string name="dialog_category_section_preset">预设分类</string>
+    <string name="dialog_category_section_custom">自定义分类</string>
+    <string name="dialog_category_uncategorized_subtitle">不归属任何特定分类</string>
+    <string name="dialog_category_add_title">新增分类</string>
+    <string name="dialog_category_add_hint">输入新分类名称</string>
+    <string name="dialog_category_add_empty_error">请输入分类名称</string>
+    <string name="dialog_category_add_created_toast">已新增并归类至“%1$s”</string>
+    <string name="dialog_category_selected_toast">已归类至“%1$s”</string>
+    <string name="dialog_category_uncategorized_toast">已设为未分类</string>
+    <string-array name="preset_categories">
+        <item>工作</item>
+        <item>生活</item>
+        <item>学习</item>
+        <item>灵感</item>
+        <item>待办</item>
+    </string-array>
     <string name="filter_category_title">按笔记本筛选</string>
     <string name="filter_category_all">全部笔记</string>
     <string name="filter_category_uncategorized">未分类</string>
@@ -129,22 +143,22 @@
     <string name="workspace_banner_trashed">🗑️ 最近删除 · %1$d 篇</string>
     <string name="workspace_back_to_all">返回全部笔记</string>
 
-    <string name="notebook_hub_title">笔记本</string>
-    <string name="notebook_hub_desc">打开笔记本目录</string>
+    <string name="notebook_hub_title">笔记分类</string>
+    <string name="notebook_hub_desc">打开分类目录</string>
+    <string name="notebook_hub_close_desc">收起分类抽屉</string>
     <string name="notebook_hub_all">全部笔记</string>
-    <string name="notebook_hub_my_notebooks">我的笔记本</string>
-    <string name="notebook_hub_new">新建</string>
-    <string name="notebook_hub_new_btn">+ 新建</string>
+    <string name="notebook_hub_my_notebooks">我的分类</string>
+    <string name="notebook_hub_long_press_hint">长按可删除</string>
     <string name="notebook_hub_count_format">%1$d  ›</string>
-    <string name="notebook_hub_uncategorized">默认笔记本（未分类）</string>
+    <string name="notebook_hub_uncategorized">未分类</string>
     <string name="notebook_hub_archived">已归档</string>
     <string name="notebook_hub_trashed">最近删除</string>
-    <string name="notebook_hub_no_custom">暂无自定义笔记本，点击右上角「新建」创建</string>
-    <string name="notebook_new_dialog_title">新建笔记本</string>
-    <string name="notebook_new_dialog_hint">输入笔记本名称</string>
-    <string name="notebook_new_empty_error">请输入笔记本名称</string>
-    <string name="notebook_new_exists_toast">已切换到笔记本“%1$s”</string>
-    <string name="notebook_new_created_toast">已新建并切换到“%1$s”</string>
+    <string name="notebook_hub_no_custom">暂无已使用分类，可在编辑笔记时选择或添加分类</string>
+    <string name="notebook_delete_dialog_title">删除分类</string>
+    <string name="notebook_delete_empty_message">确定要删除空分类“%1$s”吗？</string>
+    <string name="notebook_delete_with_notes_message">删除分类“%1$s”后，该分类下的 %2$d 篇笔记将自动转为“未分类”，不会删除笔记内容。确定继续吗？</string>
+    <string name="notebook_delete_confirm">删除分类</string>
+    <string name="notebook_deleted_toast">已删除分类“%1$s”</string>
 
     <string name="menu_insights">📊 数据统计与热力图</string>
     <string name="menu_random_walk">🎲 随机漫步</string>
@@ -241,4 +255,16 @@
     <string name="restore_file_not_found">未找到本地备份文件，请先执行备份</string>
     <string name="backup_copied_plain_toast">备份数据已复制到剪贴板</string>
     <string name="backup_error">备份或恢复过程中出错</string>
+    <string name="hint_note_title_dialog">输入笔记标题</string>
+
+    <!-- Heatmap weekday labels (Sunday to Saturday) -->
+    <string-array name="heatmap_weekdays">
+        <item>日</item>
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+    </string-array>
 </resources>

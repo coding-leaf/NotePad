@@ -23,7 +23,8 @@ import com.example.android.notepad.util.NoteShareHelper;
 import com.example.android.notepad.util.RichTextSpanHelper;
 import com.example.android.notepad.util.TagHelper;
 import com.example.android.notepad.util.TodoHelper;
-import com.example.android.notepad.widget.NotebookHubDialog;
+import com.example.android.notepad.util.UiInsetsHelper;
+import com.example.android.notepad.widget.CategoryPickerDialog;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -56,7 +57,6 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -72,27 +72,37 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * This Activity handles "editing" a note, where editing is responding to
- * {@link Intent#ACTION_VIEW} (request to view data), edit a note
- * {@link Intent#ACTION_EDIT}, create a note {@link Intent#ACTION_INSERT}, or
- * create a new note from the current contents of the clipboard {@link Intent#ACTION_PASTE}.
+ * 笔记编辑与详情浏览 Activity。
+ * <p>
+ * 负责处理笔记的查看（{@link Intent#ACTION_VIEW}）、编辑（{@link Intent#ACTION_EDIT}）、
+ * 新建（{@link Intent#ACTION_INSERT}）以及剪贴板粘贴创建（{@link Intent#ACTION_PASTE}）。
+ * 内置横线信纸输入框 {@link LinedEditText}、所见即所得富文本格式栏、待办清单续行、
+ * 笔记本分类与多标签管理，以及基于 {@link UiInsetsHelper} 的 Edge-to-Edge 与软键盘（IME）避让。
  */
 public class NoteEditor extends Activity {
-    // For logging and debugging purposes
     private static final String TAG = "NoteEditor";
 
-    // SharedPreferences constants for paper background (backward compatible)
+    /** 纸张背景色偏好文件名（向后兼容旧版配置键）。 */
     public static final String PREFS_NAME = "notepad_prefs";
+    /** 纸张背景色偏好存储键。 */
     public static final String PREF_KEY_BG_COLOR = "paper_bg_color";
+    /** 从指定笔记本新建笔记时传入的初始分类 Intent Extra 键名。 */
     public static final String EXTRA_INITIAL_CATEGORY = "com.example.android.notepad.INITIAL_CATEGORY";
 
+    /** 纸张默认纯白背景色。 */
     public static final int COLOR_PAPER_WHITE = NotePad.Notes.COLOR_DEFAULT_WHITE;
+    /** 纸张暖黄背景色。 */
     public static final int COLOR_PAPER_WARM = NotePad.Notes.COLOR_WARM_YELLOW;
+    /** 纸张护眼绿背景色。 */
     public static final int COLOR_PAPER_GREEN = NotePad.Notes.COLOR_EYE_GREEN;
+    /** 纸张极客蓝背景色。 */
     public static final int COLOR_PAPER_BLUE = NotePad.Notes.COLOR_GEEK_BLUE;
+    /** 纸张珊瑚粉背景色。 */
     public static final int COLOR_PAPER_PINK = NotePad.Notes.COLOR_CORAL_PINK;
 
+    /** 未完成待办项行首前缀符号。 */
     public static final String TODO_UNCHECKED_PREFIX = "\u2610 ";
+    /** 已完成待办项行首前缀符号。 */
     public static final String TODO_CHECKED_PREFIX = "\u2611 ";
 
     /*
@@ -184,11 +194,22 @@ public class NoteEditor extends Activity {
     private SimpleDateFormat mMetaDateFormat;
 
     /**
-     * Defines a custom EditText View that draws soft, modern notebook lines between text lines
-     * and notifies listeners when the cursor or selection range changes.
+     * 自定义带横线信纸纹理的多行正文输入框。
+     * <p>
+     * 在每行文字基线下方绘制浅色横线，并在光标或选区变化时通知外部监听器，
+     * 以便实时同步上方富文本格式工具栏的激活高亮状态。
      */
     public static class LinedEditText extends EditText {
+        /**
+         * 光标位置或选区范围变化回调接口。
+         */
         public interface OnSelectionChangedListener {
+            /**
+             * 当输入法或用户操作改变光标/选区起止位置时触发。
+             *
+             * @param selStart 选区起始字符索引
+             * @param selEnd   选区结束字符索引
+             */
             void onSelectionChanged(int selStart, int selEnd);
         }
 
@@ -196,15 +217,26 @@ public class NoteEditor extends Activity {
         private Paint mPaint;
         private OnSelectionChangedListener mSelectionChangedListener;
 
+        /**
+         * 从 XML 布局创建带横线信纸输入框并初始化淡灰线条画笔。
+         *
+         * @param context 上下文对象
+         * @param attrs   XML 属性集
+         */
         public LinedEditText(Context context, AttributeSet attrs) {
             super(context, attrs);
             mRect = new Rect();
             mPaint = new Paint();
             mPaint.setStyle(Paint.Style.STROKE);
-            // Subtle, light slate line color matching modern notebook theme
+            // 适配现代笔记本风格的淡蓝灰横线
             mPaint.setColor(0x2594A3B8);
         }
 
+        /**
+         * 注册选区变化监听器。
+         *
+         * @param listener 选区变化回调实例，传 {@code null} 可清除监听
+         */
         public void setOnSelectionChangedListener(OnSelectionChangedListener listener) {
             mSelectionChangedListener = listener;
         }
@@ -231,11 +263,16 @@ public class NoteEditor extends Activity {
         }
     }
 
+    /**
+     * 初始化编辑器页面、解析启动 Intent（编辑/新建/粘贴）、接入系统栏与软键盘避让并绑定交互控件。
+     *
+     * @param savedInstanceState 销毁重建时恢复的原始快照状态，首次启动为 {@code null}
+     */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Enable left-side Up navigation button in ActionBar
+        // 启用 ActionBar 左侧返回箭头
         if (getActionBar() != null) {
             getActionBar().setDisplayHomeAsUpEnabled(true);
         }
@@ -271,13 +308,7 @@ public class NoteEditor extends Activity {
             return;
         }
 
-        mCursor = managedQuery(
-            mUri,
-            PROJECTION,
-            null,
-            null,
-            null
-        );
+        mCursor = queryNoteCursor();
 
         if (Intent.ACTION_PASTE.equals(action)) {
             performPaste();
@@ -287,6 +318,9 @@ public class NoteEditor extends Activity {
         setContentView(R.layout.note_editor);
 
         mRootView = findViewById(R.id.editor_root);
+        UiInsetsHelper.configureModernSystemBars(this);
+        // 顶部安全区由 ActionBar 宿主承担，底部同时避让导航条与软键盘（IME）
+        UiInsetsHelper.applyRootInsets(mRootView, false, true, true, true);
         mTitleText = (EditText) findViewById(R.id.note_title);
         mMetaText = (TextView) findViewById(R.id.note_meta);
         mBtnTodoToggle = (TextView) findViewById(R.id.btn_todo_toggle);
@@ -514,8 +548,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Toggles the todo checkbox prefix ("☐ " <-> "☑ ") on the current cursor line,
-     * or inserts "☐ " if the line does not yet have a todo prefix.
+     * 切换当前光标所在行的待办勾选前缀（{@code ☐ <-> ☑}），若无前缀则自动补全未完成前缀。
      */
     public void toggleCurrentLineTodo() {
         if (mText == null || mText.getText() == null) {
@@ -533,8 +566,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Checks if the user tapped directly on the leading ☐ or ☑ character of a line,
-     * and toggles its completion state if so.
+     * 检查用户点击正文时是否点中行首 {@code ☐} 或 {@code ☑} 复选框字符，若是则切换其完成状态。
      */
     private void handleEditorBodyTapForTodo() {
         if (mText == null || mText.getText() == null) {
@@ -557,19 +589,30 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Handles smart Enter key continuation for todo checklist lines.
+     * 在用户输入换行符时触发待办清单与列表前缀的智能回车续行。
+     *
+     * @param s          正文可编辑文本对象
+     * @param newlinePos 刚插入的换行符下标
      */
     private void handleTodoAutoContinuationOnNewline(Editable s, int newlinePos) {
         TodoHelper.handleTodoAutoContinuationOnNewline(mText, s, newlinePos);
     }
 
     /**
-     * Applies StrikethroughSpan and muted gray color to completed todo lines ("☑ ...").
+     * 为所有已勾选完成（{@code ☑}）的待办行应用删除线与置灰前景色 Span。
+     *
+     * @param editable 正文可编辑文本对象
      */
     void applyTodoCompletedSpans(Editable editable) {
         TodoHelper.applyTodoCompletedSpans(editable);
     }
 
+    /**
+     * 为富文本格式切换按钮绑定点击回调。
+     *
+     * @param button    格式工具栏按钮视图
+     * @param styleType 对应的样式类型常量（来自 {@link RichTextSpanHelper}）
+     */
     private void wireFormatToggle(TextView button, final String styleType) {
         if (button == null) {
             return;
@@ -583,8 +626,11 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Toggles a WYSIWYG rich-text style (heading, bold, italic, underline, or highlight)
-     * on the active selection, or updates pending typing style at a collapsed cursor.
+     * 切换所见即所得富文本样式（标题、粗体、斜体、下划线或高亮）。
+     * <p>
+     * 存在选区时对选中文本生效；折叠光标时更新后续输入待应用/禁用的样式集合。
+     *
+     * @param type 样式类型常量（如 {@link RichTextSpanHelper#TYPE_BOLD}）
      */
     public void toggleRichStyle(String type) {
         if (mText == null || mText.getText() == null || type == null) {
@@ -627,6 +673,9 @@ public class NoteEditor extends Activity {
         syncFormatButtonStates();
     }
 
+    /**
+     * 记录文本编辑结束后的折叠光标位置，用于在输入法延迟回调 {@code onSelectionChanged} 时保留待输入样式。
+     */
     private void recordExpectedCursorAfterEdit() {
         if (mText == null) {
             mExpectedCursorAfterEdit = -1;
@@ -637,6 +686,9 @@ public class NoteEditor extends Activity {
         mExpectedCursorAfterEdit = (curStart >= 0 && curStart == curEnd) ? curStart : -1;
     }
 
+    /**
+     * 清空所有待输入与禁用样式缓存，通常在重新加载正文或删除笔记时调用。
+     */
     private void resetTypingStyleState() {
         mPendingTypingStyles.clear();
         mDisabledTypingStyles.clear();
@@ -645,8 +697,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Updates the selected visual state of WYSIWYG format toolbar buttons
-     * to match the current cursor position or selection range.
+     * 同步顶部格式工具栏全部按钮的选中激活状态，使其与当前光标或选区样式保持一致。
      */
     private void syncFormatButtonStates() {
         if (mText == null || mText.getText() == null) {
@@ -675,6 +726,15 @@ public class NoteEditor extends Activity {
         }
     }
 
+    /**
+     * 刷新单个格式按钮的选中高亮态。
+     *
+     * @param btn      格式按钮视图
+     * @param editable 正文可编辑文本
+     * @param start    选区起止起点
+     * @param end      选区起止终点
+     * @param type     样式类型常量
+     */
     private void syncSingleFormatButton(TextView btn, Editable editable,
                                         int start, int end, String type) {
         if (btn == null) {
@@ -691,7 +751,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Toggles the bullet list prefix ("• ") on the current cursor line.
+     * 切换当前光标所在行的无序列表前缀（{@code • }）。
      */
     public void toggleCurrentLineBullet() {
         if (mText == null || mText.getText() == null) {
@@ -709,7 +769,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Toggles the numbered list prefix ("1. ") on the current cursor line.
+     * 切换当前光标所在行的有序列表前缀（{@code 1. }）。
      */
     public void toggleCurrentLineNumbered() {
         if (mText == null || mText.getText() == null) {
@@ -726,8 +786,13 @@ public class NoteEditor extends Activity {
         syncFormatButtonStates();
     }
 
+    /**
+     * 在当前光标或选区位置插入一条文本分割线并移动光标至末尾。
+     */
     private void insertDividerAtCursor() {
-        if (mText == null || mText.getText() == null) return;
+        if (mText == null || mText.getText() == null) {
+            return;
+        }
         int selStart = Math.max(0, mText.getSelectionStart());
         int selEnd = Math.max(0, mText.getSelectionEnd());
         int start = Math.min(selStart, selEnd);
@@ -739,12 +804,18 @@ public class NoteEditor extends Activity {
         syncFormatButtonStates();
     }
 
+    /**
+     * 将当前笔记渲染为杂志级长图并调起系统分享；若渲染失败则自动回退为纯文本分享。
+     */
     private void shareNoteAsImage() {
-        if (mUri == null) return;
+        if (mUri == null) {
+            return;
+        }
         long noteId = 1L;
         try {
             noteId = ContentUris.parseId(mUri);
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
         String body = (mText != null && mText.getText() != null) ? mText.getText().toString() : "";
         String tagsCsv = TagHelper.serializeTags(mCurrentTags);
@@ -771,7 +842,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Updates the metadata bar displaying the note's modification time and current char count.
+     * 刷新编辑器元数据栏中的最后修改时间与当前字数统计。
      */
     private void updateMetaBar() {
         if (mMetaText == null) {
@@ -784,7 +855,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Updates the category chip UI text according to current category.
+     * 根据当前所属分类刷新右侧分类标签胶囊显示文本。
      */
     private void updateCategoryChip() {
         if (mCategoryChip != null) {
@@ -797,25 +868,24 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Renders removable "#tag ×" pills and the "+ 标签" trigger button inside the header tag bar.
+     * 在标题下方标签栏渲染可点击移除的 {@code #标签 ×} 胶囊与“+ 标签”触发按钮。
      */
     private void renderTagBar() {
         if (mEditorTagBar == null) {
             return;
         }
         mEditorTagBar.removeAllViews();
-        float density = getResources().getDisplayMetrics().density;
-        int hPad = (int) (10 * density);
-        int heightPx = (int) (26 * density);
-        int rightMargin = (int) (6 * density);
+        int hPad = UiInsetsHelper.dpToPx(this, 12f);
+        int heightPx = getResources().getDimensionPixelSize(R.dimen.touch_target_min);
+        int rightMargin = UiInsetsHelper.dpToPx(this, 6f);
         boolean isTrashed = (mCurrentStatus == NotePad.Notes.STATUS_TRASHED);
 
         for (final String tag : mCurrentTags) {
             TextView pill = new TextView(this);
             pill.setText(String.format(getString(R.string.editor_tag_pill_format), tag));
-            pill.setBackgroundResource(R.drawable.bg_tag_pill);
+            pill.setBackgroundResource(R.drawable.bg_tag_pill_touch);
             pill.setTextColor(0xFF1E293B);
-            pill.setTextSize(11);
+            pill.setTextSize(12);
             pill.setGravity(Gravity.CENTER);
             pill.setPadding(hPad, 0, hPad, 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -843,16 +913,15 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Shows a dialog allowing the user to type comma-separated tags or toggle existing tags.
+     * 弹出标签编辑弹窗，支持逗号分隔输入新标签或勾选已有标签。
      */
     void showTagDialog() {
         final List<String> existingTags = TagHelper.queryDistinctTags(getContentResolver());
-        float density = getResources().getDisplayMetrics().density;
 
         LinearLayout dialogView = new LinearLayout(this);
         dialogView.setOrientation(LinearLayout.VERTICAL);
-        int pHorizontal = (int) (20 * density);
-        int pVertical = (int) (12 * density);
+        int pHorizontal = UiInsetsHelper.dpToPx(this, 20f);
+        int pVertical = UiInsetsHelper.dpToPx(this, 12f);
         dialogView.setPadding(pHorizontal, pVertical, pHorizontal, pVertical);
 
         final EditText input = new EditText(this);
@@ -868,8 +937,8 @@ public class NoteEditor extends Activity {
             label.setTextColor(0xFF64748B);
             LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lpLabel.topMargin = (int) (12 * density);
-            lpLabel.bottomMargin = (int) (6 * density);
+            lpLabel.topMargin = UiInsetsHelper.dpToPx(this, 12f);
+            lpLabel.bottomMargin = UiInsetsHelper.dpToPx(this, 6f);
             dialogView.addView(label, lpLabel);
 
             ScrollView scroll = new ScrollView(this);
@@ -881,13 +950,18 @@ public class NoteEditor extends Activity {
                 cb.setTag(existingTag);
                 cb.setChecked(mCurrentTags.contains(existingTag));
                 cb.setTextSize(14);
+                cb.setMinHeight(UiInsetsHelper.dpToPx(this, 44f));
                 listLayout.addView(cb);
                 checkBoxes.add(cb);
             }
             scroll.addView(listLayout);
+            int maxListHeight = Math.min(
+                    UiInsetsHelper.dpToPx(this, 180f),
+                    Math.max(UiInsetsHelper.dpToPx(this, 100f),
+                            UiInsetsHelper.getSafeViewportHeightPx(this) / 3));
             LinearLayout.LayoutParams lpScroll = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
-                    (existingTags.size() > 5) ? (int) (180 * density) : LinearLayout.LayoutParams.WRAP_CONTENT);
+                    (existingTags.size() > 5) ? maxListHeight : LinearLayout.LayoutParams.WRAP_CONTENT);
             dialogView.addView(scroll, lpScroll);
         }
 
@@ -931,7 +1005,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Persists current note text, title, category, tags, and style spans immediately.
+     * 立即保存当前笔记的正文、标题、分类、标签与富文本样式 Span，防止切换元数据后丢失。
      */
     private void saveCurrentMetadata() {
         if (mUri != null) {
@@ -942,8 +1016,10 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Sets the paper background color for this note and optionally persists it to both
-     * the current note record in ContentProvider and SharedPreferences.
+     * 设置当前笔记的纸张背景色，并可选择同步写入数据库与 SharedPreferences。
+     *
+     * @param color   纸张 ARGB 色值常量
+     * @param persist 为 {@code true} 时立即持久化到偏好设置与 ContentProvider
      */
     public void setPaperColor(int color, boolean persist) {
         mCurrentColor = color;
@@ -964,14 +1040,16 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Returns the current note's background color.
+     * 获取当前笔记正在使用的纸张背景色值。
+     *
+     * @return ARGB 颜色整数值
      */
     public int getCurrentColor() {
         return mCurrentColor;
     }
 
     /**
-     * Toggles the pinned status of the current note and persists immediately.
+     * 切换当前笔记的置顶状态并立即更新数据库与选项菜单。
      */
     public void togglePinState() {
         mCurrentPinned = (mCurrentPinned == 0) ? 1 : 0;
@@ -987,7 +1065,7 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Shares the current note content via system ACTION_SEND chooser.
+     * 弹出分享方式选择弹窗，支持纯文本、长图或复制文本。
      */
     void shareCurrentNote() {
         String title = (mTitleText != null) ? mTitleText.getText().toString().trim() : "";
@@ -996,11 +1074,15 @@ public class NoteEditor extends Activity {
         if (mUri != null) {
             try {
                 noteId = ContentUris.parseId(mUri);
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
         }
         NoteShareHelper.showShareDialog(this, noteId, title, text, mCurrentCategory, mCurrentColor, mLastModifiedTime);
     }
 
+    /**
+     * 在“活跃”与“已归档”之间切换当前笔记状态（归档时自动取消置顶）。
+     */
     private void toggleArchiveState() {
         if (mCurrentStatus == NotePad.Notes.STATUS_ARCHIVED) {
             mCurrentStatus = NotePad.Notes.STATUS_ACTIVE;
@@ -1016,11 +1098,14 @@ public class NoteEditor extends Activity {
         invalidateOptionsMenu();
     }
 
+    /**
+     * 页面进入前台时刷新数据库游标并同步笔记内容、分类、标签与界面状态。
+     */
     @Override
     protected void onResume() {
         super.onResume();
 
-        if (mCursor != null && mCursor.requery() && mCursor.moveToFirst()) {
+        if (reloadNoteCursor() && mCursor.moveToFirst()) {
 
             String title = mCursor.getString(COLUMN_INDEX_TITLE);
             String category = mCursor.getString(COLUMN_INDEX_CATEGORY);
@@ -1127,6 +1212,9 @@ public class NoteEditor extends Activity {
         }
     }
 
+    /**
+     * 若当前笔记位于“最近删除”中，则将标题、正文与工具栏切换为只读浏览态。
+     */
     private void applyReadOnlyForTrashedNote() {
         boolean isTrashed = (mCurrentStatus == NotePad.Notes.STATUS_TRASHED);
         if (mEditorQuickBar != null) {
@@ -1153,6 +1241,11 @@ public class NoteEditor extends Activity {
         }
     }
 
+    /**
+     * 在 Activity 可能被销毁前保存原始快照状态，支持“撤销更改”回滚。
+     *
+     * @param outState 用于存放瞬态状态的 Bundle
+     */
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         outState.putString(ORIGINAL_CONTENT, mOriginalContent);
@@ -1169,6 +1262,9 @@ public class NoteEditor extends Activity {
         outState.putString(ORIGINAL_STYLE_SPANS, mOriginalStyleSpans);
     }
 
+    /**
+     * 页面失去焦点或退出时自动持久化笔记内容；若新建笔记全程留空且未显式点保存则自动清理记录。
+     */
     @Override
     protected void onPause() {
         super.onPause();
@@ -1193,6 +1289,50 @@ public class NoteEditor extends Activity {
                 }
             }
         }
+    }
+
+    /**
+     * Activity 销毁时主动关闭数据库游标，替代已弃用的 {@code managedQuery} 托管方式。
+     */
+    @Override
+    protected void onDestroy() {
+        if (mCursor != null) {
+            mCursor.close();
+            mCursor = null;
+        }
+        super.onDestroy();
+    }
+
+    /**
+     * 通过 ContentResolver 安全查询当前笔记详情游标。
+     *
+     * @return 查询得到的游标；当 {@link #mUri} 为空时返回 {@code null}
+     */
+    private Cursor queryNoteCursor() {
+        if (mUri == null) {
+            return null;
+        }
+        return getContentResolver().query(
+                mUri,
+                PROJECTION,
+                null,
+                null,
+                null
+        );
+    }
+
+    /**
+     * 关闭旧游标并重新查询最新笔记数据，替代已弃用的 {@code Cursor.requery()}。
+     *
+     * @return 当原有游标存在且重新查询返回非空游标时返回 {@code true}，否则返回 {@code false}
+     */
+    private boolean reloadNoteCursor() {
+        if (mCursor == null || mUri == null) {
+            return false;
+        }
+        mCursor.close();
+        mCursor = queryNoteCursor();
+        return mCursor != null;
     }
 
     @Override
@@ -1356,6 +1496,9 @@ public class NoteEditor extends Activity {
         return super.onOptionsItemSelected(item);
     }
 
+    /**
+     * 将位于“最近删除”中的当前笔记恢复为正常活跃状态并关闭编辑器。
+     */
     private void restoreCurrentNote() {
         mCurrentStatus = NotePad.Notes.STATUS_ACTIVE;
         if (mUri != null) {
@@ -1372,97 +1515,22 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * Shows a dialog allowing the user to freely type a category or pick from previously created categories.
+     * 弹出分类选择面板，展示“未分类”、系统预设分类及已有自定义分类，支持点选归类与右上角新增分类。
      */
     void showCategoryDialog() {
-        final List<String> existingCats = NotebookHubDialog.getMergedNotebooks(
-                this, getContentResolver());
-
-        LinearLayout dialogView = new LinearLayout(this);
-        dialogView.setOrientation(LinearLayout.VERTICAL);
-        int pHorizontal = (int) (20 * getResources().getDisplayMetrics().density);
-        int pVertical = (int) (12 * getResources().getDisplayMetrics().density);
-        dialogView.setPadding(pHorizontal, pVertical, pHorizontal, pVertical);
-
-        final EditText input = new EditText(this);
-        input.setHint(R.string.dialog_category_hint);
-        input.setSingleLine(true);
-        if (mCurrentCategory != null && mCurrentCategory.trim().length() > 0) {
-            input.setText(mCurrentCategory.trim());
-            input.setSelection(input.getText().length());
-        }
-        dialogView.addView(input);
-
-        if (!existingCats.isEmpty()) {
-            TextView label = new TextView(this);
-            label.setText(R.string.dialog_category_existing);
-            label.setTextSize(12);
-            label.setTextColor(0xFF64748B);
-            LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lpLabel.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
-            lpLabel.bottomMargin = (int) (6 * getResources().getDisplayMetrics().density);
-            dialogView.addView(label, lpLabel);
-
-            LinearLayout chipsLayout = new LinearLayout(this);
-            chipsLayout.setOrientation(LinearLayout.HORIZONTAL);
-            HorizontalScrollView hsv = new HorizontalScrollView(this);
-            hsv.setHorizontalScrollBarEnabled(false);
-
-            for (final String catName : existingCats) {
-                TextView chip = new TextView(this);
-                chip.setText(catName);
-                chip.setBackgroundResource(R.drawable.bg_category_chip);
-                chip.setTextColor(0xFF2563EB);
-                chip.setTextSize(12);
-                chip.setPadding(
-                        (int) (10 * getResources().getDisplayMetrics().density),
-                        (int) (4 * getResources().getDisplayMetrics().density),
-                        (int) (10 * getResources().getDisplayMetrics().density),
-                        (int) (4 * getResources().getDisplayMetrics().density));
-                LinearLayout.LayoutParams lpChip = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                lpChip.rightMargin = (int) (8 * getResources().getDisplayMetrics().density);
-                chip.setClickable(true);
-                chip.setFocusable(true);
-                chip.setOnClickListener(new View.OnClickListener() {
+        CategoryPickerDialog.show(this, mCurrentCategory,
+                new CategoryPickerDialog.OnCategorySelectedListener() {
                     @Override
-                    public void onClick(View v) {
-                        input.setText(catName);
-                        input.setSelection(catName.length());
+                    public void onCategorySelected(String categoryName) {
+                        mCurrentCategory = (categoryName != null) ? categoryName.trim() : "";
+                        updateCategoryChip();
+                        saveCurrentCategory();
                     }
                 });
-                chipsLayout.addView(chip, lpChip);
-            }
-            hsv.addView(chipsLayout);
-            dialogView.addView(hsv);
-        }
-
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.dialog_category_title)
-                .setView(dialogView)
-                .setPositiveButton(R.string.button_ok, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        mCurrentCategory = input.getText().toString().trim();
-                        updateCategoryChip();
-                        saveCurrentCategory();
-                    }
-                })
-                .setNeutralButton(R.string.dialog_category_clear, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        mCurrentCategory = "";
-                        updateCategoryChip();
-                        saveCurrentCategory();
-                    }
-                })
-                .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
     }
 
     /**
-     * Persists the current category immediately so user choices are never lost.
+     * 立即保存当前笔记所属笔记本分类。
      */
     private void saveCurrentCategory() {
         if (mUri != null) {
@@ -1472,6 +1540,9 @@ public class NoteEditor extends Activity {
         }
     }
 
+    /**
+     * 弹出删除确认弹窗：已处于回收站时彻底删除，否则移入“最近删除”。
+     */
     private void confirmAndDeleteNote() {
         if (mCurrentStatus == NotePad.Notes.STATUS_TRASHED) {
             new AlertDialog.Builder(this)
@@ -1512,6 +1583,9 @@ public class NoteEditor extends Activity {
         }
     }
 
+    /**
+     * 从系统剪贴板读取一条已有笔记 URI 或纯文本内容，初始化为当前新笔记的内容。
+     */
     private final void performPaste() {
         ClipboardManager clipboard = (ClipboardManager)
                 getSystemService(Context.CLIPBOARD_SERVICE);
@@ -1557,6 +1631,12 @@ public class NoteEditor extends Activity {
      * Replaces the current note contents with the text, title, category, color, and pin state.
      * @param text The new note contents to use.
      * @param title The new note title to use. If null, generates from text.
+     */
+    /**
+     * 将当前正文、标题、分类、配色、置顶状态、标签与富文本样式 Span 更新至 ContentProvider。
+     *
+     * @param text  最新笔记正文
+     * @param title 最新笔记标题；为 {@code null} 或空白时将自动从正文首行提取标题
      */
     private final void updateNote(String text, String title) {
         ContentValues values = new ContentValues();
@@ -1612,6 +1692,9 @@ public class NoteEditor extends Activity {
         );
     }
 
+    /**
+     * 撤销本次编辑会话中的全部修改（恢复原始正文、标题、分类、配色、标签与富文本样式）并退出。
+     */
     private final void cancelNote() {
         if (mCursor != null) {
             if (mState == STATE_EDIT) {
@@ -1644,6 +1727,9 @@ public class NoteEditor extends Activity {
         finish();
     }
 
+    /**
+     * 从数据库彻底删除当前笔记记录并清空界面输入状态。
+     */
     private final void deleteNote() {
         if (mCursor != null) {
             mCursor.close();

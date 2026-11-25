@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 用于 UiInsetsHelper 记录视图初始内边距与外边距的 Tag 键，避免重复叠加 WindowInsets -->
+    <item name="tag_base_padding" type="id" />
+    <item name="tag_base_margins" type="id" />
+</resources>

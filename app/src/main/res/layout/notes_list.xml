@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/notes_list_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/window_background">
 
     <LinearLayout
+        android:id="@+id/notes_list_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical">
@@ -13,21 +15,21 @@
         <LinearLayout
             android:id="@+id/top_navigation_row"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:background="#F8FAFC"
+            android:layout_height="@dimen/top_nav_height"
+            android:background="@color/surface_subtle"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp">
+            android:paddingLeft="@dimen/page_horizontal_padding"
+            android:paddingRight="@dimen/page_horizontal_padding">
 
             <ImageButton
                 android:id="@+id/btn_notebook_hub"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_marginRight="10dp"
-                android:background="@drawable/bg_notebook_hub_btn"
+                android:layout_width="@dimen/touch_target_min"
+                android:layout_height="@dimen/touch_target_min"
+                android:layout_marginRight="6dp"
+                android:background="@drawable/bg_notebook_hub_btn_touch"
                 android:contentDescription="@string/notebook_hub_desc"
-                android:padding="7dp"
+                android:padding="12dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_notebook_hub" />
 
@@ -64,12 +66,14 @@
                     android:background="@drawable/bg_category_chip"
                     android:clickable="true"
                     android:focusable="true"
-                    android:paddingLeft="10dp"
-                    android:paddingRight="10dp"
-                    android:paddingTop="5dp"
-                    android:paddingBottom="5dp"
+                    android:gravity="center"
+                    android:minHeight="40dp"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
                     android:text="@string/workspace_back_to_all"
-                    android:textColor="#2563EB"
+                    android:textColor="@color/primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -83,7 +87,7 @@
                     android:layout_marginRight="8dp"
                     android:ellipsize="end"
                     android:singleLine="true"
-                    android:textColor="#334155"
+                    android:textColor="@color/text_secondary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
@@ -94,20 +98,20 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="#E2E8F0" />
+            android:background="@color/divider_line" />
 
         <!-- Lightweight active date filter banner (shown ONLY when heatmap date filter is active) -->
         <LinearLayout
             android:id="@+id/filter_date_banner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#EFF6FF"
+            android:background="@color/surface_banner_blue"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="14dp"
-            android:paddingRight="14dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp"
+            android:paddingLeft="@dimen/page_horizontal_padding"
+            android:paddingRight="@dimen/page_horizontal_padding"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
             android:visibility="gone">
 
             <TextView
@@ -115,7 +119,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="#2563EB"
+                android:textColor="@color/primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -126,13 +130,15 @@
                 android:background="@drawable/bg_category_chip"
                 android:clickable="true"
                 android:focusable="true"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
-                android:paddingTop="3dp"
-                android:paddingBottom="3dp"
+                android:gravity="center"
+                android:minHeight="36dp"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
                 android:text="@string/insights_clear_filter"
-                android:textColor="#2563EB"
-                android:textSize="11sp" />
+                android:textColor="@color/primary"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Scoped list + empty-state container strictly BELOW navigation & banners -->
@@ -179,7 +185,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:text="@string/empty_notes_title"
-                    android:textColor="#64748B"
+                    android:textColor="@color/text_muted"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -189,7 +195,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:text="@string/empty_notes_subtitle"
-                    android:textColor="#94A3B8"
+                    android:textColor="@color/text_hint"
                     android:textSize="14sp" />
 
             </LinearLayout>

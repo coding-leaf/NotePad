@@ -38,23 +38,45 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Smartisan Notes-inspired offscreen long-image card renderer.
- * Renders notes with magazine-quality typography, paper color styling, and strikethroughs,
- * backed by memory safeguards (8000px height cap & RGB_565 OOM fallback).
+ * 仿锤子便签风格的离屏长图卡片渲染器。
+ * <p>
+ * 负责将便签标题、分类、结构化标签、富文本样式正文、已完成待办删除线与纸张背景色
+ * 离屏绘制为杂志排版风格的 PNG 长图，并写入应用缓存供 {@link NoteShareHelper} 分享。
+ * 内置 8000px 最大高度保护与 {@code ARGB_8888 -> RGB_565} OOM 自动降级机制。
+ * <p>
+ * 主要协作模块：{@link CardColorHelper}、{@link TagHelper}、
+ * {@link RichTextSpanHelper}、{@link TodoHelper}、{@link NoteShareHelper}。
  */
 public final class NoteCardRenderer {
 
+    /** 日志输出标签。 */
     private static final String TAG = "NoteCardRenderer";
 
+    /** 导出长图的固定宽度（像素）。 */
     public static final int EXPORT_WIDTH = 720;
+
+    /** 导出长图的最大安全高度上限（像素），防止超长文本触发内存溢出。 */
     public static final int MAX_HEIGHT = 8000;
+
+    /** 卡片内容区左右内边距（像素）。 */
     private static final int HORIZONTAL_PADDING = 48;
+
+    /** 卡片内容区上下内边距（像素）。 */
     private static final int VERTICAL_PADDING = 48;
 
+    /** 纯静态工具类禁止实例化。 */
     private NoteCardRenderer() {}
 
     /**
-     * Renders note data to a high-quality Bitmap card.
+     * 将基础便签数据渲染为高质量长图 {@link Bitmap}（不含标签与富文本样式）。
+     *
+     * @param context 用于获取资源字符串与颜色的上下文
+     * @param title 便签标题
+     * @param body 便签正文
+     * @param category 便签分类名称
+     * @param color 信纸背景色值（ARGB 整型）
+     * @param modifiedTime 最后修改时间戳（毫秒）
+     * @return 渲染完成的 {@link Bitmap}；若极端内存不足降级后仍失败则返回 {@code null}
      */
     public static Bitmap renderCard(Context context, String title, String body,
                                     String category, int color, long modifiedTime) {
@@ -62,7 +84,17 @@ public final class NoteCardRenderer {
     }
 
     /**
-     * Renders note data with structured tags and WYSIWYG style spans to a high-quality Bitmap card.
+     * 将包含结构化标签与所见即所得（WYSIWYG）富文本样式的便签渲染为长图 {@link Bitmap}。
+     *
+     * @param context 用于获取资源字符串与颜色的上下文
+     * @param title 便签标题
+     * @param body 便签正文
+     * @param category 便签分类名称
+     * @param color 信纸背景色值（ARGB 整型）
+     * @param modifiedTime 最后修改时间戳（毫秒）
+     * @param tagsCsv 逗号分隔的结构化标签字符串
+     * @param styleSpansJson JSON 序列化的富文本 Span 数据
+     * @return 渲染完成的 {@link Bitmap}；若内存溢出降级后仍失败则返回 {@code null}
      */
     public static Bitmap renderCard(Context context, String title, String body,
                                     String category, int color, long modifiedTime,
@@ -71,13 +103,27 @@ public final class NoteCardRenderer {
                 tagsCsv, styleSpansJson, Bitmap.Config.ARGB_8888);
     }
 
+    /**
+     * 执行离屏排版测量与 {@link Canvas} 绘制的内部实现，支持 OOM 时递归降级为 {@link Bitmap.Config#RGB_565}。
+     *
+     * @param context 上下文对象
+     * @param title 便签标题
+     * @param body 便签正文
+     * @param category 分类名称
+     * @param color 信纸背景色值
+     * @param modifiedTime 修改时间戳
+     * @param tagsCsv 标签 CSV 字符串
+     * @param styleSpansJson 富文本 Span JSON 字符串
+     * @param config 目标位图色彩配置（首次为 {@code ARGB_8888}，OOM 时降级为 {@code RGB_565}）
+     * @return 绘制完成的位图；若在 {@code RGB_565} 下仍 OOM 则返回 {@code null}
+     */
     private static Bitmap renderCardInternal(Context context, String title, String body,
                                              String category, int color, long modifiedTime,
                                              String tagsCsv, String styleSpansJson,
                                              Bitmap.Config config) {
         int contentWidth = EXPORT_WIDTH - (HORIZONTAL_PADDING * 2);
 
-        // 1. Paints
+        // 1. 初始化标题、元信息、正文、分割线、卡片底色/边框及品牌栏画笔
         TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         titlePaint.setColor(0xFF1D2129);
         titlePaint.setTextSize(32f);
@@ -108,7 +154,7 @@ public final class NoteCardRenderer {
         brandPaint.setTextSize(18f);
         brandPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
 
-        // 2. Prepare title
+        // 2. 构建标题 StaticLayout（空标题回退为默认名称）
         String displayTitle = (title != null && title.trim().length() > 0)
                 ? title
                 : context.getString(R.string.live_folder_name);
@@ -122,7 +168,7 @@ public final class NoteCardRenderer {
                 false
         );
 
-        // 3. Prepare styled body and formatted tags
+        // 3. 构建带富文本样式与待办完成态删除线的正文布局，以及最多 5 个展示标签
         SpannableStringBuilder bodySpannable = formatBodySpannable(context, body, styleSpansJson);
         StaticLayout bodyLayout = new StaticLayout(
                 bodySpannable,
@@ -137,14 +183,14 @@ public final class NoteCardRenderer {
         String formattedTags = TagHelper.formatTagsForDisplay(tagsCsv, 5);
         int tagLineHeight = (formattedTags.length() > 0) ? 28 : 0;
 
-        // 4. Measure total height
-        int headerHeight = 40; // Brand header
+        // 4. 测量总高度并应用 MAX_HEIGHT 截断保护
+        int headerHeight = 40;
         int titleHeight = titleLayout.getHeight();
-        int metaHeight = 36 + tagLineHeight;   // Category, date, and optional tags
+        int metaHeight = 36 + tagLineHeight;
         int divider1Height = 24;
         int bodyHeight = bodyLayout.getHeight();
         int divider2Height = 24;
-        int footerHeight = 44; // Timestamp stamp and char count
+        int footerHeight = 44;
 
         int totalHeight = VERTICAL_PADDING + headerHeight + titleHeight
                 + metaHeight + divider1Height + bodyHeight + divider2Height
@@ -156,7 +202,7 @@ public final class NoteCardRenderer {
             truncated = true;
         }
 
-        // 5. Allocate Bitmap with OOM guard
+        // 5. 分配目标位图，若 ARGB_8888 发生 OOM 则自动降级为内存减半的 RGB_565
         Bitmap bitmap;
         try {
             bitmap = Bitmap.createBitmap(EXPORT_WIDTH, totalHeight, config);
@@ -171,27 +217,27 @@ public final class NoteCardRenderer {
 
         Canvas canvas = new Canvas(bitmap);
 
-        // 6. Draw outer rounded card
+        // 6. 绘制圆角信纸卡片底色与描边
         RectF cardRect = new RectF(16f, 16f, EXPORT_WIDTH - 16f, totalHeight - 16f);
         canvas.drawRoundRect(cardRect, 24f, 24f, cardBgPaint);
         canvas.drawRoundRect(cardRect, 24f, 24f, strokePaint);
 
-        // 7. Render components
+        // 7. 自上而下依次绘制品牌头、标题、元信息/标签、分割线、正文及页脚字数戳
         float currentY = VERTICAL_PADDING + 8f;
 
-        // Top brand bar
+        // 顶部品牌标识
         canvas.drawText(context.getString(R.string.card_brand_header),
                 HORIZONTAL_PADDING, currentY + 16f, brandPaint);
         currentY += headerHeight;
 
-        // Title
+        // 标题区域
         canvas.save();
         canvas.translate(HORIZONTAL_PADDING, currentY);
         titleLayout.draw(canvas);
         canvas.restore();
         currentY += titleHeight + 12f;
 
-        // Meta (Category & Date)
+        // 元信息行（分类、时间与可选标签行）
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault());
         String dateStr = (modifiedTime > 0) ? sdf.format(new Date(modifiedTime)) : "";
         String metaText;
@@ -209,11 +255,11 @@ public final class NoteCardRenderer {
         }
         currentY += metaHeight;
 
-        // Top Divider
+        // 上分割线
         canvas.drawLine(HORIZONTAL_PADDING, currentY, EXPORT_WIDTH - HORIZONTAL_PADDING, currentY, dividerPaint);
         currentY += divider1Height;
 
-        // Body
+        // 正文区域（超长时按可用高度裁剪，确保底部页脚完整可见）
         canvas.save();
         canvas.translate(HORIZONTAL_PADDING, currentY);
         if (truncated) {
@@ -223,12 +269,12 @@ public final class NoteCardRenderer {
         canvas.restore();
         currentY += (truncated ? (totalHeight - currentY - footerHeight - divider2Height - VERTICAL_PADDING) : bodyHeight);
 
-        // Bottom Divider
+        // 下分割线
         currentY += 12f;
         canvas.drawLine(HORIZONTAL_PADDING, currentY, EXPORT_WIDTH - HORIZONTAL_PADDING, currentY, dividerPaint);
         currentY += divider2Height;
 
-        // Footer Stamp
+        // 页脚字数统计与截断提示
         int charCount = (body != null ? body.length() : 0) + displayTitle.length();
         String footerText = context.getString(R.string.card_footer_format, charCount)
                 + (truncated ? context.getString(R.string.card_footer_truncated_suffix) : "");
@@ -238,7 +284,12 @@ public final class NoteCardRenderer {
     }
 
     /**
-     * Formats note body text with WYSIWYG rich-text spans and strikethroughs on completed todo items (☑).
+     * 将正文文本构造为 {@link SpannableStringBuilder}，依次还原富文本 Span 与已完成待办项（☑）删除线。
+     *
+     * @param context 用于获取空正文占位提示的上下文
+     * @param body 便签正文原文
+     * @param styleSpansJson JSON 序列化的富文本 Span 数据
+     * @return 带有富文本与待办样式的可绘制文本构建器
      */
     private static SpannableStringBuilder formatBodySpannable(Context context, String body,
                                                                 String styleSpansJson) {
@@ -252,9 +303,16 @@ public final class NoteCardRenderer {
     }
 
     /**
-     * Renders note and saves it to app cache directory: cache/shared_note_<noteId>.png.
+     * 将便签渲染为长图 PNG 并保存至应用缓存目录（{@code cache/shared_note_<noteId>.png}）。
      *
-     * @return File instance of saved PNG, or null on error.
+     * @param context 用于获取缓存目录与资源的上下文
+     * @param noteId 便签主键 ID，用于生成唯一缓存文件名
+     * @param title 便签标题
+     * @param body 便签正文
+     * @param category 分类名称
+     * @param color 信纸背景色值
+     * @param modifiedTime 最后修改时间戳（毫秒）
+     * @return 保存成功的 PNG {@link File}；渲染或磁盘写入失败时返回 {@code null}
      */
     public static File saveNoteCardToCache(Context context, long noteId, String title,
                                            String body, String category, int color,
@@ -264,9 +322,18 @@ public final class NoteCardRenderer {
     }
 
     /**
-     * Renders note with structured tags and rich-text spans and saves it to app cache directory.
+     * 将包含结构化标签与富文本样式的便签渲染为长图 PNG 并保存至应用缓存目录。
      *
-     * @return File instance of saved PNG, or null on error.
+     * @param context 用于获取缓存目录与资源的上下文
+     * @param noteId 便签主键 ID
+     * @param title 便签标题
+     * @param body 便签正文
+     * @param category 分类名称
+     * @param color 信纸背景色值
+     * @param modifiedTime 最后修改时间戳（毫秒）
+     * @param tagsCsv 逗号分隔的结构化标签串
+     * @param styleSpansJson JSON 序列化的富文本样式 Span 数据
+     * @return 保存成功的 PNG {@link File}；渲染或写入失败时返回 {@code null}（会在 {@code finally} 中回收 Bitmap）
      */
     public static File saveNoteCardToCache(Context context, long noteId, String title,
                                            String body, String category, int color,

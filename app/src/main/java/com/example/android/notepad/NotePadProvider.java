@@ -48,183 +48,134 @@ import java.io.UnsupportedEncodingException;
 import java.util.HashMap;
 
 /**
- * Provides access to a database of notes. Each note has a title, the note
- * itself, a creation date and a modified data.
+ * 便签应用的底层数据内容提供者（{@link ContentProvider}）。
+ * <p>
+ * 负责封装 SQLite 数据库 {@code note_pad.db}（Schema v6）的创建、版本迁移及增删改查路由，
+ * 并通过 {@link NotePad.Notes} 契约对外提供标准化数据访问接口。同时实现了 {@link PipeDataWriter}，
+ * 支持将单条便签以纯文本流的形式异步输出，并支持通过 {@link #openFile(Uri, String)} 安全读取
+ * 缓存的分享长图 PNG 文件。
+ * <p>
+ * 主要协作模块：{@link NotesList}、{@link NoteEditor}、{@link TitleEditor}、
+ * {@link com.example.android.notepad.data.BackupRestoreHelper}、
+ * {@link com.example.android.notepad.data.NoteStatsHelper}。
  */
 public class NotePadProvider extends ContentProvider implements PipeDataWriter<Cursor> {
-    // Used for debugging and logging
+    /** 日志输出标签。 */
     private static final String TAG = "NotePadProvider";
 
-    /**
-     * The database that the provider uses as its underlying data store
-     */
+    /** 底层 SQLite 数据库文件名。 */
     private static final String DATABASE_NAME = "note_pad.db";
 
-    /**
-     * The database version
-     */
+    /** 当前数据库 Schema 版本号（v6）。 */
     private static final int DATABASE_VERSION = 6;
 
-    /**
-     * A projection map used to select columns from the database
-     */
+    /** 常规便签查询使用的列映射表，将契约列名映射为底层表字段。 */
     private static HashMap<String, String> sNotesProjectionMap;
 
-    /**
-     * A projection map used to select columns from the database
-     */
+    /** 桌面实时文件夹查询使用的列别名映射表（适配 {@link LiveFolders} 规范字段）。 */
     private static HashMap<String, String> sLiveFolderProjectionMap;
 
     /**
-     * Standard projection for the interesting columns of a normal note.
+     * 以流式数据读取单条便签时使用的标准查询投影（仅取 ID、正文和标题）。
      */
     private static final String[] READ_NOTE_PROJECTION = new String[] {
-            NotePad.Notes._ID,               // Projection position 0, the note's id
-            NotePad.Notes.COLUMN_NAME_NOTE,  // Projection position 1, the note's content
-            NotePad.Notes.COLUMN_NAME_TITLE, // Projection position 2, the note's title
+            NotePad.Notes._ID,               // 投影索引 0：便签主键 ID
+            NotePad.Notes.COLUMN_NAME_NOTE,  // 投影索引 1：便签正文
+            NotePad.Notes.COLUMN_NAME_TITLE, // 投影索引 2：便签标题
     };
     private static final int READ_NOTE_NOTE_INDEX = 1;
     private static final int READ_NOTE_TITLE_INDEX = 2;
 
     /*
-     * Constants used by the Uri matcher to choose an action based on the pattern
-     * of the incoming URI
+     * UriMatcher 路由匹配码常量，用于根据传入 URI 模式分发操作
      */
-    // The incoming URI matches the Notes URI pattern
+    /** 匹配便签集合目录 URI（notes）。 */
     private static final int NOTES = 1;
 
-    // The incoming URI matches the Note ID URI pattern
+    /** 匹配单条便签 URI（notes/#）。 */
     private static final int NOTE_ID = 2;
 
-    // The incoming URI matches the Live Folder URI pattern
+    /** 匹配桌面实时文件夹便签集合 URI（live_folders/notes）。 */
     private static final int LIVE_FOLDER_NOTES = 3;
 
-    // The incoming URI matches the note share image URI pattern
+    /** 匹配便签分享长图只读文件 URI（share_image/#）。 */
     private static final int SHARE_IMAGE = 4;
 
-    /**
-     * A UriMatcher instance
-     */
+    /** 全局 URI 模式匹配器实例。 */
     private static final UriMatcher sUriMatcher;
 
-    // Handle to a new DatabaseHelper.
+    /** 数据库打开与版本升级辅助对象。 */
     private DatabaseHelper mOpenHelper;
 
 
-    /**
-     * A block that instantiates and sets static objects
+    /*
+     * 静态初始化块：注册 UriMatcher 路由规则并构建列投影映射表
      */
     static {
-
-        /*
-         * Creates and initializes the URI matcher
-         */
-        // Create a new instance
         sUriMatcher = new UriMatcher(UriMatcher.NO_MATCH);
-
-        // Add a pattern that routes URIs terminated with "notes" to a NOTES operation
         sUriMatcher.addURI(NotePad.AUTHORITY, "notes", NOTES);
-
-        // Add a pattern that routes URIs terminated with "notes" plus an integer
-        // to a note ID operation
         sUriMatcher.addURI(NotePad.AUTHORITY, "notes/#", NOTE_ID);
-
-        // Add a pattern that routes URIs terminated with live_folders/notes to a
-        // live folder operation
         sUriMatcher.addURI(NotePad.AUTHORITY, "live_folders/notes", LIVE_FOLDER_NOTES);
-
-        // Add a pattern that routes URIs terminated with share_image/<id> to a
-        // share image operation
         sUriMatcher.addURI(NotePad.AUTHORITY, "share_image/#", SHARE_IMAGE);
 
-        /*
-         * Creates and initializes a projection map that returns all columns
-         */
-
-        // Creates a new projection map instance. The map returns a column name
-        // given a string. The two are usually equal.
+        // 初始化标准便签表的全部可查询列映射（包含 Schema v3-v6 扩展字段）
         sNotesProjectionMap = new HashMap<String, String>();
-
-        // Maps the string "_ID" to the column name "_ID"
         sNotesProjectionMap.put(NotePad.Notes._ID, NotePad.Notes._ID);
-
-        // Maps "title" to "title"
         sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_TITLE, NotePad.Notes.COLUMN_NAME_TITLE);
-
-        // Maps "note" to "note"
         sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_NOTE, NotePad.Notes.COLUMN_NAME_NOTE);
-
-        // Maps "created" to "created"
         sNotesProjectionMap.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE,
                 NotePad.Notes.COLUMN_NAME_CREATE_DATE);
-
-        // Maps "modified" to "modified"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,
                 NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE);
-
-        // Maps "category" to "category"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_CATEGORY,
                 NotePad.Notes.COLUMN_NAME_CATEGORY);
-
-        // Maps "color" to "color"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_COLOR,
                 NotePad.Notes.COLUMN_NAME_COLOR);
-
-        // Maps "is_pinned" to "is_pinned"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_IS_PINNED,
                 NotePad.Notes.COLUMN_NAME_IS_PINNED);
-
-        // Maps "status" to "status"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_STATUS,
                 NotePad.Notes.COLUMN_NAME_STATUS);
-
-        // Maps "tags" to "tags"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_TAGS,
                 NotePad.Notes.COLUMN_NAME_TAGS);
-
-        // Maps "style_spans" to "style_spans"
         sNotesProjectionMap.put(
                 NotePad.Notes.COLUMN_NAME_STYLE_SPANS,
                 NotePad.Notes.COLUMN_NAME_STYLE_SPANS);
 
-        /*
-         * Creates an initializes a projection map for handling Live Folders
-         */
-
-        // Creates a new projection map instance
+        // 初始化实时文件夹专用的列别名映射（_ID 与 title -> NAME）
         sLiveFolderProjectionMap = new HashMap<String, String>();
-
-        // Maps "_ID" to "_ID AS _ID" for a live folder
         sLiveFolderProjectionMap.put(LiveFolders._ID, NotePad.Notes._ID + " AS " + LiveFolders._ID);
-
-        // Maps "NAME" to "title AS NAME"
         sLiveFolderProjectionMap.put(LiveFolders.NAME, NotePad.Notes.COLUMN_NAME_TITLE + " AS " +
             LiveFolders.NAME);
     }
 
     /**
-    *
-    * This class helps open, create, and upgrade the database file. Set to package visibility
-    * for testing purposes.
-    */
+     * SQLite 数据库创建与增量升级辅助类。
+     * <p>
+     * 保持包级可见性以便仪器测试（{@code NotePadProviderTest}）直接校验底层数据库状态。
+     */
    static class DatabaseHelper extends SQLiteOpenHelper {
 
+       /**
+        * 构造数据库辅助实例（仅绑定名称与目标版本号，实际建库延迟到首次读写时触发）。
+        *
+        * @param context 用于定位应用私有数据库目录的上下文对象
+        */
        DatabaseHelper(Context context) {
 
-           // calls the super constructor, requesting the default cursor factory.
+           // 传入 null 使用系统默认 CursorFactory
            super(context, DATABASE_NAME, null, DATABASE_VERSION);
        }
 
        /**
+        * 首次创建数据库时执行建表语句，初始化 Schema v6 完整字段结构。
         *
-        * Creates the underlying database with table name and column names taken from the
-        * NotePad class.
+        * @param db 可写 SQLite 数据库实例
         */
        @Override
        public void onCreate(SQLiteDatabase db) {
@@ -244,13 +195,21 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
        }
 
        /**
+        * 按版本顺序执行无损就地数据库迁移，保留用户既有便签数据。
+        * <ul>
+        *   <li>v3：新增分类字段 {@code category}</li>
+        *   <li>v4：新增纸张背景色 {@code color} 与置顶标记 {@code is_pinned}</li>
+        *   <li>v5：新增生命周期状态字段 {@code status}</li>
+        *   <li>v6：新增结构化标签 {@code tags} 与富文本样式序列化字段 {@code style_spans}</li>
+        * </ul>
         *
-        * Upgrades the database in place without destroying existing data.
+        * @param db 可写 SQLite 数据库实例
+        * @param oldVersion 升级前的旧数据库版本号
+        * @param newVersion 目标新数据库版本号
         */
        @Override
        public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
 
-           // Logs that the database is being upgraded
            Log.w(TAG, "Upgrading database from version " + oldVersion + " to "
                    + newVersion);
 
@@ -278,134 +237,107 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
    }
 
    /**
+    * 初始化 ContentProvider，创建 {@link DatabaseHelper} 句柄。
     *
-    * Initializes the provider by creating a new DatabaseHelper. onCreate() is called
-    * automatically when Android creates the provider in response to a resolver request from a
-    * client.
+    * @return 始终返回 {@code true} 表示初始化成功；若发生底层异常将由系统向上抛出
     */
    @Override
    public boolean onCreate() {
 
-       // Creates a new helper object. Note that the database itself isn't opened until
-       // something tries to access it, and it's only created if it doesn't already exist.
+       // 延迟打开数据库文件，直到真正执行 query/insert/update/delete 时才触发建库或升级
        mOpenHelper = new DatabaseHelper(getContext());
 
-       // Assumes that any failures will be reported by a thrown exception.
        return true;
    }
 
    /**
-    * This method is called when a client calls
-    * {@link android.content.ContentResolver#query(Uri, String[], String, String[], String)}.
-    * Queries the database and returns a cursor containing the results.
+    * 响应 {@link android.content.ContentResolver#query(Uri, String[], String, String[], String)}，
+    * 根据传入 URI 模式执行便签集合、单条便签或实时文件夹查询。
     *
-    * @return A cursor containing the results of the query. The cursor exists but is empty if
-    * the query returns no results or an exception occurs.
-    * @throws IllegalArgumentException if the incoming URI pattern is invalid.
+    * @param uri 目标数据 URI（支持 {@code notes}、{@code notes/#} 或 {@code live_folders/notes}）
+    * @param projection 需要返回的列名数组；传 {@code null} 表示返回投影映射中的全部列
+    * @param selection SQL WHERE 过滤条件子句（不含 {@code WHERE} 关键字），可为 {@code null}
+    * @param selectionArgs 替换 {@code selection} 中 {@code ?} 占位符的参数数组，可为 {@code null}
+    * @param sortOrder SQL ORDER BY 排序表达式；为空时回退至 {@link NotePad.Notes#DEFAULT_SORT_ORDER}
+    * @return 包含查询结果的 {@link Cursor}，并已绑定数据变更通知 URI
+    * @throws IllegalArgumentException 当传入的 URI 不匹配任何受支持路由时抛出
     */
    @Override
    public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs,
            String sortOrder) {
 
-       // Constructs a new query builder and sets its table name
        SQLiteQueryBuilder qb = new SQLiteQueryBuilder();
        qb.setTables(NotePad.Notes.TABLE_NAME);
 
-       /**
-        * Choose the projection and adjust the "where" clause based on URI pattern-matching.
-        */
+       // 根据 URI 路由选择对应的列投影映射，并对单条便签追加主键过滤条件
        switch (sUriMatcher.match(uri)) {
-           // If the incoming URI is for notes, chooses the Notes projection
            case NOTES:
                qb.setProjectionMap(sNotesProjectionMap);
                break;
 
-           /* If the incoming URI is for a single note identified by its ID, chooses the
-            * note ID projection, and appends "_ID = <noteID>" to the where clause, so that
-            * it selects that single note
-            */
            case NOTE_ID:
                qb.setProjectionMap(sNotesProjectionMap);
                qb.appendWhere(
-                   NotePad.Notes._ID +    // the name of the ID column
+                   NotePad.Notes._ID +
                    "=" +
-                   // the position of the note ID itself in the incoming URI
                    uri.getPathSegments().get(NotePad.Notes.NOTE_ID_PATH_POSITION));
                break;
 
            case LIVE_FOLDER_NOTES:
-               // If the incoming URI is from a live folder, chooses the live folder projection.
                qb.setProjectionMap(sLiveFolderProjectionMap);
                break;
 
            default:
-               // If the URI doesn't match any of the known patterns, throw an exception.
                throw new IllegalArgumentException("Unknown URI " + uri);
        }
 
 
        String orderBy;
-       // If no sort order is specified, uses the default
        if (TextUtils.isEmpty(sortOrder)) {
            orderBy = NotePad.Notes.DEFAULT_SORT_ORDER;
        } else {
-           // otherwise, uses the incoming sort order
            orderBy = sortOrder;
        }
 
-       // Opens the database object in "read" mode, since no writes need to be done.
        SQLiteDatabase db = mOpenHelper.getReadableDatabase();
 
-       /*
-        * Performs the query. If no problems occur trying to read the database, then a Cursor
-        * object is returned; otherwise, the cursor variable contains null. If no records were
-        * selected, then the Cursor object is empty, and Cursor.getCount() returns 0.
-        */
        Cursor c = qb.query(
-           db,            // The database to query
-           projection,    // The columns to return from the query
-           selection,     // The columns for the where clause
-           selectionArgs, // The values for the where clause
-           null,          // don't group the rows
-           null,          // don't filter by row groups
-           orderBy        // The sort order
+           db,
+           projection,
+           selection,
+           selectionArgs,
+           null,
+           null,
+           orderBy
        );
 
-       // Tells the Cursor what URI to watch, so it knows when its source data changes
+       // 注册观察 URI，确保底层数据更新时绑定的 Cursor 能收到刷新通知
        c.setNotificationUri(getContext().getContentResolver(), uri);
        return c;
    }
 
    /**
-    * This is called when a client calls {@link android.content.ContentResolver#getType(Uri)}.
-    * Returns the MIME data type of the URI given as a parameter.
+    * 返回指定 URI 对应的 MIME 数据类型。
     *
-    * @param uri The URI whose MIME type is desired.
-    * @return The MIME type of the URI.
-    * @throws IllegalArgumentException if the incoming URI pattern is invalid.
+    * @param uri 需要解析类型的目标 URI
+    * @return 对应的 MIME 类型字符串（目录、单条记录或 {@code image/png}）
+    * @throws IllegalArgumentException 当传入的 URI 无法识别时抛出
     */
    @Override
    public String getType(Uri uri) {
 
-       /**
-        * Chooses the MIME type based on the incoming URI pattern
-        */
        switch (sUriMatcher.match(uri)) {
 
-           // If the pattern is for notes or live folders, returns the general content type.
            case NOTES:
            case LIVE_FOLDER_NOTES:
                return NotePad.Notes.CONTENT_TYPE;
 
-           // If the pattern is for note IDs, returns the note ID content type.
            case NOTE_ID:
                return NotePad.Notes.CONTENT_ITEM_TYPE;
 
-           // If the pattern is for share image, returns image/png.
            case SHARE_IMAGE:
                return "image/png";
 
-           // If the URI pattern doesn't match any permitted patterns, throws an exception.
            default:
                throw new IllegalArgumentException("Unknown URI " + uri);
        }
@@ -413,41 +345,30 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
 //BEGIN_INCLUDE(stream)
     /**
-     * This describes the MIME types that are supported for opening a note
-     * URI as a stream.
+     * 单条便签支持的数据流 MIME 描述（当前仅支持 {@code text/plain} 纯文本流）。
      */
     static ClipDescription NOTE_STREAM_TYPES = new ClipDescription(null,
             new String[] { ClipDescription.MIMETYPE_TEXT_PLAIN });
 
     /**
-     * Returns the types of available data streams.  URIs to specific notes are supported.
-     * The application can convert such a note to a plain text stream.
+     * 查询指定 URI 支持的数据流 MIME 类型列表（用于剪贴板或跨应用内容流分享）。
      *
-     * @param uri the URI to analyze
-     * @param mimeTypeFilter The MIME type to check for. This method only returns a data stream
-     * type for MIME types that match the filter. Currently, only text/plain MIME types match.
-     * @return a data stream MIME type. Currently, only text/plan is returned.
-     * @throws IllegalArgumentException if the URI pattern doesn't match any supported patterns.
+     * @param uri 待检测的数据 URI
+     * @param mimeTypeFilter 调用方期望的 MIME 过滤模式（支持通配符）
+     * @return 匹配的流式 MIME 类型数组；若该 URI 不支持流式读取则可能返回 {@code null}
+     * @throws IllegalArgumentException 当传入的 URI 无法识别时抛出
      */
     @Override
     public String[] getStreamTypes(Uri uri, String mimeTypeFilter) {
-        /**
-         *  Chooses the data stream type based on the incoming URI pattern.
-         */
         switch (sUriMatcher.match(uri)) {
 
-            // If the pattern is for notes or live folders, return null. Data streams are not
-            // supported for this type of URI.
             case NOTES:
             case LIVE_FOLDER_NOTES:
                 return null;
 
-            // If the pattern is for note IDs and the MIME filter is text/plain, then return
-            // text/plain
             case NOTE_ID:
                 return NOTE_STREAM_TYPES.filterMimeTypes(mimeTypeFilter);
 
-                // If the URI pattern doesn't match any permitted patterns, throws an exception.
             default:
                 throw new IllegalArgumentException("Unknown URI " + uri);
             }
@@ -455,74 +376,65 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 
 
     /**
-     * Returns a stream of data for each supported stream type. This method does a query on the
-     * incoming URI, then uses
-     * {@link android.content.ContentProvider#openPipeHelper(Uri, String, Bundle, Object,
-     * PipeDataWriter)} to start another thread in which to convert the data into a stream.
+     * 将单条便签按指定 MIME 类型打开为异步数据流文件描述符。
+     * <p>
+     * 通过 {@link ContentProvider#openPipeHelper(Uri, String, Bundle, Object, PipeDataWriter)}
+     * 在后台线程中调用 {@link #writeDataToPipe} 将标题与正文写入管道。
      *
-     * @param uri The URI pattern that points to the data stream
-     * @param mimeTypeFilter A String containing a MIME type. This method tries to get a stream of
-     * data with this MIME type.
-     * @param opts Additional options supplied by the caller.  Can be interpreted as
-     * desired by the content provider.
-     * @return AssetFileDescriptor A handle to the file.
-     * @throws FileNotFoundException if there is no file associated with the incoming URI.
+     * @param uri 指向单条便签的数据 URI
+     * @param mimeTypeFilter 请求的数据流 MIME 类型过滤串
+     * @param opts 调用方附加的可选参数包
+     * @return 只读数据流的 {@link AssetFileDescriptor} 句柄
+     * @throws FileNotFoundException 当目标便签不存在或查询结果为空时抛出
      */
     @Override
     public AssetFileDescriptor openTypedAssetFile(Uri uri, String mimeTypeFilter, Bundle opts)
             throws FileNotFoundException {
 
-        // Checks to see if the MIME type filter matches a supported MIME type.
         String[] mimeTypes = getStreamTypes(uri, mimeTypeFilter);
 
-        // If the MIME type is supported
         if (mimeTypes != null) {
 
-            // Retrieves the note for this URI. Uses the query method defined for this provider,
-            // rather than using the database query method.
             Cursor c = query(
-                    uri,                    // The URI of a note
-                    READ_NOTE_PROJECTION,   // Gets a projection containing the note's ID, title,
-                                            // and contents
-                    null,                   // No WHERE clause, get all matching records
-                    null,                   // Since there is no WHERE clause, no selection criteria
-                    null                    // Use the default sort order (modification date,
-                                            // descending
+                    uri,
+                    READ_NOTE_PROJECTION,
+                    null,
+                    null,
+                    null
             );
 
 
-            // If the query fails or the cursor is empty, stop
+            // 查询失败或记录为空时立即释放 Cursor 并抛出 FileNotFoundException
             if (c == null || !c.moveToFirst()) {
 
-                // If the cursor is empty, simply close the cursor and return
                 if (c != null) {
                     c.close();
                 }
 
-                // If the cursor is null, throw an exception
                 throw new FileNotFoundException("Unable to query " + uri);
             }
 
-            // Start a new thread that pipes the stream data back to the caller.
             return new AssetFileDescriptor(
                     openPipeHelper(uri, mimeTypes[0], opts, c, this), 0,
                     AssetFileDescriptor.UNKNOWN_LENGTH);
         }
 
-        // If the MIME type is not supported, return a read-only handle to the file.
         return super.openTypedAssetFile(uri, mimeTypeFilter, opts);
     }
 
     /**
-     * Implementation of {@link android.content.ContentProvider.PipeDataWriter}
-     * to perform the actual work of converting the data in one of cursors to a
-     * stream of data for the client to read.
+     * {@link android.content.ContentProvider.PipeDataWriter} 回调实现：在后台线程中将便签标题与正文
+     * 以 UTF-8 编码写入输出管道流，并在结束后关闭 {@link Cursor} 与输出流。
+     *
+     * @param output 管道写端文件描述符
+     * @param uri 目标数据 URI
+     * @param mimeType 协商确定的流 MIME 类型
+     * @param opts 调用方传入的可选参数包
+     * @param c 已定位到目标便签行的查询游标（本方法负责关闭）
      */
     @Override
     public void writeDataToPipe(ParcelFileDescriptor output, Uri uri, String mimeType,
             Bundle opts, Cursor c) {
-        // We currently only support conversion-to-text from a single note entry,
-        // so no need for cursor data type checking here.
         FileOutputStream fout = new FileOutputStream(output.getFileDescriptor());
         PrintWriter pw = null;
         try {
@@ -546,290 +458,220 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
 //END_INCLUDE(stream)
 
     /**
-     * This is called when a client calls
-     * {@link android.content.ContentResolver#insert(Uri, ContentValues)}.
-     * Inserts a new row into the database. This method sets up default values for any
-     * columns that are not included in the incoming map.
-     * If rows were inserted, then listeners are notified of the change.
-     * @return The row ID of the inserted row.
-     * @throws SQLException if the insertion fails.
+     * 向 {@code notes} 表插入一条新便签，并为未提供的列自动补齐 Schema v6 默认值，
+     * 插入成功后通知监听者刷新数据。
+     *
+     * @param uri 仅接受目录级 URI（{@link NotePad.Notes#CONTENT_URI}）
+     * @param initialValues 待写入的字段键值对，允许为 {@code null}（全部采用默认值）
+     * @return 新插入记录对应的单条内容 URI（包含新生成的行 ID）
+     * @throws IllegalArgumentException 当传入 URI 非目录 URI 时抛出
+     * @throws SQLException 当数据库插入返回行 ID {@code <= 0} 时抛出
      */
     @Override
     public Uri insert(Uri uri, ContentValues initialValues) {
 
-        // Validates the incoming URI. Only the full provider URI is allowed for inserts.
         if (sUriMatcher.match(uri) != NOTES) {
             throw new IllegalArgumentException("Unknown URI " + uri);
         }
 
-        // A map to hold the new record's values.
         ContentValues values;
 
-        // If the incoming values map is not null, uses it for the new values.
         if (initialValues != null) {
             values = new ContentValues(initialValues);
 
         } else {
-            // Otherwise, create a new value map
             values = new ContentValues();
         }
 
-        // Gets the current system time in milliseconds
         Long now = Long.valueOf(System.currentTimeMillis());
 
-        // If the values map doesn't contain the creation date, sets the value to the current time.
+        // 自动填充缺失的基础字段与 Schema v3-v6 扩展字段默认值，避免非空或 UI 空值异常
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_CREATE_DATE) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, now);
         }
 
-        // If the values map doesn't contain the modification date, sets the value to the current
-        // time.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now);
         }
 
-        // If the values map doesn't contain a title, sets the value to the default title.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_TITLE) == false) {
             Resources r = Resources.getSystem();
             values.put(NotePad.Notes.COLUMN_NAME_TITLE, r.getString(android.R.string.untitled));
         }
 
-        // If the values map doesn't contain note text, sets the value to an empty string.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_NOTE) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_NOTE, "");
         }
 
-        // If the values map doesn't contain a category, sets the value to an empty string.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_CATEGORY) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "");
         }
 
-        // If the values map doesn't contain a background color, sets default white.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_COLOR) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_DEFAULT_WHITE);
         }
 
-        // If the values map doesn't contain pinned state, sets default unpinned (0).
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_IS_PINNED) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 0);
         }
 
-        // If the values map doesn't contain status, sets default active (0).
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_STATUS) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
         }
 
-        // If the values map doesn't contain tags, sets default empty string.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_TAGS) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_TAGS, "");
         }
 
-        // If the values map doesn't contain style_spans, sets default empty string.
         if (values.containsKey(NotePad.Notes.COLUMN_NAME_STYLE_SPANS) == false) {
             values.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, "");
         }
 
-        // Opens the database object in "write" mode.
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
 
-        // Performs the insert and returns the ID of the new note.
+        // 传入 COLUMN_NAME_NOTE 作为 nullColumnHack，确保即便所有字段均为空也能正常生成新行
         long rowId = db.insert(
-            NotePad.Notes.TABLE_NAME,        // The table to insert into.
-            NotePad.Notes.COLUMN_NAME_NOTE,  // A hack, SQLite sets this column value to null
-                                             // if values is empty.
-            values                           // A map of column names, and the values to insert
-                                             // into the columns.
+            NotePad.Notes.TABLE_NAME,
+            NotePad.Notes.COLUMN_NAME_NOTE,
+            values
         );
 
-        // If the insert succeeded, the row ID exists.
         if (rowId > 0) {
-            // Creates a URI with the note ID pattern and the new row ID appended to it.
             Uri noteUri = ContentUris.withAppendedId(NotePad.Notes.CONTENT_ID_URI_BASE, rowId);
 
-            // Notifies observers registered against this provider that the data changed.
             getContext().getContentResolver().notifyChange(noteUri, null);
             return noteUri;
         }
 
-        // If the insert didn't succeed, then the rowID is <= 0. Throws an exception.
         throw new SQLException("Failed to insert row into " + uri);
     }
 
     /**
-     * This is called when a client calls
-     * {@link android.content.ContentResolver#delete(Uri, String, String[])}.
-     * Deletes records from the database. If the incoming URI matches the note ID URI pattern,
-     * this method deletes the one record specified by the ID in the URI. Otherwise, it deletes a
-     * a set of records. The record or records must also match the input selection criteria
-     * specified by where and whereArgs.
+     * 根据 URI 模式及筛选条件从数据库删除便签记录，并在完成后通知内容观察者。
      *
-     * If rows were deleted, then listeners are notified of the change.
-     * @return If a "where" clause is used, the number of rows affected is returned, otherwise
-     * 0 is returned. To delete all rows and get a row count, use "1" as the where clause.
-     * @throws IllegalArgumentException if the incoming URI pattern is invalid.
+     * @param uri 目标 URI（支持目录 URI {@code notes} 或单条 URI {@code notes/#}）
+     * @param where SQL WHERE 过滤子句（不含 {@code WHERE}），可为 {@code null}
+     * @param whereArgs 替换 {@code where} 中占位符 {@code ?} 的参数数组，可为 {@code null}
+     * @return 本次删除受影响的行数
+     * @throws IllegalArgumentException 当传入 URI 不支持删除操作时抛出
      */
     @Override
     public int delete(Uri uri, String where, String[] whereArgs) {
 
-        // Opens the database object in "write" mode.
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
         String finalWhere;
 
         int count;
 
-        // Does the delete based on the incoming URI pattern.
         switch (sUriMatcher.match(uri)) {
 
-            // If the incoming pattern matches the general pattern for notes, does a delete
-            // based on the incoming "where" columns and arguments.
             case NOTES:
                 count = db.delete(
-                    NotePad.Notes.TABLE_NAME,  // The database table name
-                    where,                     // The incoming where clause column names
-                    whereArgs                  // The incoming where clause values
+                    NotePad.Notes.TABLE_NAME,
+                    where,
+                    whereArgs
                 );
                 break;
 
-                // If the incoming URI matches a single note ID, does the delete based on the
-                // incoming data, but modifies the where clause to restrict it to the
-                // particular note ID.
             case NOTE_ID:
-                /*
-                 * Starts a final WHERE clause by restricting it to the
-                 * desired note ID.
-                 */
+                // 单条 URI 强制拼接主键 _ID 约束，防止越权删除其他行
                 finalWhere =
-                        NotePad.Notes._ID +                              // The ID column name
-                        " = " +                                          // test for equality
-                        uri.getPathSegments().                           // the incoming note ID
+                        NotePad.Notes._ID +
+                        " = " +
+                        uri.getPathSegments().
                             get(NotePad.Notes.NOTE_ID_PATH_POSITION)
                 ;
 
-                // If there were additional selection criteria, append them to the final
-                // WHERE clause
                 if (where != null) {
                     finalWhere = finalWhere + " AND " + where;
                 }
 
-                // Performs the delete.
                 count = db.delete(
-                    NotePad.Notes.TABLE_NAME,  // The database table name.
-                    finalWhere,                // The final WHERE clause
-                    whereArgs                  // The incoming where clause values.
+                    NotePad.Notes.TABLE_NAME,
+                    finalWhere,
+                    whereArgs
                 );
                 break;
 
-            // If the incoming pattern is invalid, throws an exception.
             default:
                 throw new IllegalArgumentException("Unknown URI " + uri);
         }
 
-        /*Gets a handle to the content resolver object for the current context, and notifies it
-         * that the incoming URI changed. The object passes this along to the resolver framework,
-         * and observers that have registered themselves for the provider are notified.
-         */
         getContext().getContentResolver().notifyChange(uri, null);
 
-        // Returns the number of rows deleted.
         return count;
     }
 
     /**
-     * This is called when a client calls
-     * {@link android.content.ContentResolver#update(Uri,ContentValues,String,String[])}
-     * Updates records in the database. The column names specified by the keys in the values map
-     * are updated with new data specified by the values in the map. If the incoming URI matches the
-     * note ID URI pattern, then the method updates the one record specified by the ID in the URI;
-     * otherwise, it updates a set of records. The record or records must match the input
-     * selection criteria specified by where and whereArgs.
-     * If rows were updated, then listeners are notified of the change.
+     * 根据 URI 模式及筛选条件更新数据库中的便签记录，并在完成后通知内容观察者。
      *
-     * @param uri The URI pattern to match and update.
-     * @param values A map of column names (keys) and new values (values).
-     * @param where An SQL "WHERE" clause that selects records based on their column values. If this
-     * is null, then all records that match the URI pattern are selected.
-     * @param whereArgs An array of selection criteria. If the "where" param contains value
-     * placeholders ("?"), then each placeholder is replaced by the corresponding element in the
-     * array.
-     * @return The number of rows updated.
-     * @throws IllegalArgumentException if the incoming URI pattern is invalid.
+     * @param uri 目标 URI（支持目录 URI {@code notes} 或单条 URI {@code notes/#}）
+     * @param values 待更新的列名与新值映射
+     * @param where SQL WHERE 过滤子句（不含 {@code WHERE}），可为 {@code null}
+     * @param whereArgs 替换 {@code where} 中占位符 {@code ?} 的参数数组，可为 {@code null}
+     * @return 本次更新受影响的行数
+     * @throws IllegalArgumentException 当传入 URI 不支持更新操作时抛出
      */
     @Override
     public int update(Uri uri, ContentValues values, String where, String[] whereArgs) {
 
-        // Opens the database object in "write" mode.
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
         int count;
         String finalWhere;
 
-        // Does the update based on the incoming URI pattern
         switch (sUriMatcher.match(uri)) {
 
-            // If the incoming URI matches the general notes pattern, does the update based on
-            // the incoming data.
             case NOTES:
-
-                // Does the update and returns the number of rows updated.
                 count = db.update(
-                    NotePad.Notes.TABLE_NAME, // The database table name.
-                    values,                   // A map of column names and new values to use.
-                    where,                    // The where clause column names.
-                    whereArgs                 // The where clause column values to select on.
+                    NotePad.Notes.TABLE_NAME,
+                    values,
+                    where,
+                    whereArgs
                 );
                 break;
 
-            // If the incoming URI matches a single note ID, does the update based on the incoming
-            // data, but modifies the where clause to restrict it to the particular note ID.
             case NOTE_ID:
-                // From the incoming URI, get the note ID
                 String noteId = uri.getPathSegments().get(NotePad.Notes.NOTE_ID_PATH_POSITION);
 
-                /*
-                 * Starts creating the final WHERE clause by restricting it to the incoming
-                 * note ID.
-                 */
+                // 单条 URI 强制拼接主键 _ID 约束，仅更新指定记录
                 finalWhere =
-                        NotePad.Notes._ID +                              // The ID column name
-                        " = " +                                          // test for equality
-                        uri.getPathSegments().                           // the incoming note ID
+                        NotePad.Notes._ID +
+                        " = " +
+                        uri.getPathSegments().
                             get(NotePad.Notes.NOTE_ID_PATH_POSITION)
                 ;
 
-                // If there were additional selection criteria, append them to the final WHERE
-                // clause
                 if (where !=null) {
                     finalWhere = finalWhere + " AND " + where;
                 }
 
-
-                // Does the update and returns the number of rows updated.
                 count = db.update(
-                    NotePad.Notes.TABLE_NAME, // The database table name.
-                    values,                   // A map of column names and new values to use.
-                    finalWhere,               // The final WHERE clause to use
-                                              // placeholders for whereArgs
-                    whereArgs                 // The where clause column values to select on, or
-                                              // null if the values are in the where argument.
+                    NotePad.Notes.TABLE_NAME,
+                    values,
+                    finalWhere,
+                    whereArgs
                 );
                 break;
-            // If the incoming pattern is invalid, throws an exception.
+
             default:
                 throw new IllegalArgumentException("Unknown URI " + uri);
         }
 
-        /*Gets a handle to the content resolver object for the current context, and notifies it
-         * that the incoming URI changed. The object passes this along to the resolver framework,
-         * and observers that have registered themselves for the provider are notified.
-         */
         getContext().getContentResolver().notifyChange(uri, null);
 
-        // Returns the number of rows updated.
         return count;
     }
 
     /**
-     * Opens a stream for reading a shared note long-image PNG cached in the app cache directory.
-     * Supports read-only mode "r" with strict numeric note ID parsing to prevent directory traversal.
+     * 打开缓存在应用缓存目录中的便签分享长图 PNG 只读文件流。
+     * <p>
+     * 为防止外部路径穿越与非法写入，仅允许 {@code "r"} 只读模式，且严格将 URI 末尾段解析为纯数字 {@code long} ID。
+     *
+     * @param uri 分享图片 URI（格式：{@code content://com.google.provider.NotePad/share_image/<id>}）
+     * @param mode 文件打开模式，仅支持 {@code "r"}
+     * @return 只读模式打开的 {@link ParcelFileDescriptor}
+     * @throws FileNotFoundException 当便签 ID 非法或目标 PNG 缓存文件不存在时抛出
+     * @throws SecurityException 当调用方请求非只读模式时抛出
      */
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
@@ -840,6 +682,7 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
             String noteId = uri.getPathSegments().get(1);
             long parsedId;
             try {
+                // 严格校验数值 ID，杜绝 "../" 等目录穿越拼接风险
                 parsedId = Long.parseLong(noteId);
             } catch (NumberFormatException e) {
                 throw new FileNotFoundException("Invalid note ID in URI: " + uri);
@@ -855,12 +698,10 @@ public class NotePadProvider extends ContentProvider implements PipeDataWriter<C
     }
 
     /**
-     * A test package can call this to get a handle to the database underlying NotePadProvider,
-     * so it can insert test data into the database. The test case class is responsible for
-     * instantiating the provider in a test context; {@link android.test.ProviderTestCase2} does
-     * this during the call to setUp()
+     * 包级测试辅助入口：返回当前 {@link NotePadProvider} 持有的 {@link DatabaseHelper} 实例，
+     * 供 {@code NotePadProviderTest} 直接插入或核验底层数据库表状态。
      *
-     * @return a handle to the database helper object for the provider's data.
+     * @return 底层数据库辅助对象实例
      */
     DatabaseHelper getOpenHelperForTest() {
         return mOpenHelper;

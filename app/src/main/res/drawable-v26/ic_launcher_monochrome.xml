@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 单色自适应图标轮廓（镂空横线与书签以适配 Android 13+ 主题色图标） -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M34,27L74,27C77.31,27 80,29.69 80,33L80,75C80,78.31 77.31,81 74,81L34,81C30.69,81 28,78.31 28,75L28,33C28,29.69 30.69,27 34,27ZM62,27L62,43L66.5,39.5L71,43L71,27ZM43,44C41.9,44 41,44.9 41,46C41,47.1 41.9,48 43,48L57,48C58.1,48 59,47.1 59,46C59,44.9 58.1,44 57,44ZM43,54C41.9,54 41,54.9 41,56C41,57.1 41.9,58 43,58L71,58C72.1,58 73,57.1 73,56C73,54.9 72.1,54 71,54ZM43,64C41.9,64 41,64.9 41,66C41,67.1 41.9,68 43,68L65,68C66.1,68 67,67.1 67,66C67,64.9 66.1,64 65,64Z" />
+</vector>

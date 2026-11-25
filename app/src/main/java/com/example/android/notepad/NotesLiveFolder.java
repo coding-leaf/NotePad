@@ -25,89 +25,60 @@ import android.os.Bundle;
 import android.provider.LiveFolders;
 
 /**
- * This Activity creates a live folder Intent and
- * sends it back to HOME. From the data in the Intent, HOME creates a live folder and displays
- * its icon in the Home view.
- * When the user clicks the icon, Home uses the data it got from the Intent to retrieve information
- * from a content provider and display it in a View.
- *
- * The intent filter for this Activity is set to ACTION_CREATE_LIVE_FOLDER, which
- * HOME sends in response to a long press and selection of Live Folder.
+ * 桌面实时文件夹（Live Folder）配置构造 Activity。
+ * <p>
+ * 本 Activity 不展示独立界面，专门响应系统桌面（Launcher）长按添加实时文件夹时发起的
+ * {@link LiveFolders#ACTION_CREATE_LIVE_FOLDER} 请求。它在 {@link #onCreate(Bundle)} 中
+ * 组装指向 {@link NotePad.Notes#LIVE_FOLDER_URI} 的配置 Intent 及单条便签的默认编辑行为
+ * （{@link Intent#ACTION_EDIT}），通过 {@link #setResult(int, Intent)} 返回给桌面并立即结束自身。
  */
 public class NotesLiveFolder extends Activity {
 
     /**
-     * All of the work is done in onCreate(). The Activity doesn't actually display a UI.
-     * Instead, it sets up an Intent and returns it to its caller (the HOME activity).
+     * 处理桌面实时文件夹创建请求并回传配置 Intent。
+     * <p>
+     * 当传入 Intent 的 Action 为 {@link LiveFolders#ACTION_CREATE_LIVE_FOLDER} 时，
+     * 填充实时文件夹数据源 URI、显示名称、图标资源、列表展示模式及点击单项后的基准编辑 Intent，
+     * 返回 {@link #RESULT_OK}；否则返回 {@link #RESULT_CANCELED}，最后调用 {@link #finish()} 关闭页面。
+     *
+     * @param savedInstanceState 系统重建时保存的实例状态（本页面无持久 UI 状态，可为 {@code null}）
      */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        /*
-         * Gets the incoming Intent and its action. If the incoming Intent was
-         * ACTION_CREATE_LIVE_FOLDER, then create an outgoing Intent with the
-         * necessary data and send back OK. Otherwise, send back CANCEL.
-         */
         final Intent intent = getIntent();
         final String action = intent.getAction();
 
         if (LiveFolders.ACTION_CREATE_LIVE_FOLDER.equals(action)) {
-
-            // Creates a new Intent.
             final Intent liveFolderIntent = new Intent();
 
-            /*
-             * The following statements put data into the outgoing Intent. Please see
-             * {@link android.provider.LiveFolders for a detailed description of these
-             * data values. From this data, HOME sets up a live folder.
-             */
-            // Sets the URI pattern for the content provider backing the folder.
+            // 配置实时文件夹的数据源 URI、标题、图标与列表展示样式
             liveFolderIntent.setData(NotePad.Notes.LIVE_FOLDER_URI);
 
-            // Adds the display name of the live folder as an Extra string.
             String foldername = getString(R.string.live_folder_name);
             liveFolderIntent.putExtra(LiveFolders.EXTRA_LIVE_FOLDER_NAME, foldername);
 
-            // Adds the display icon of the live folder as an Extra resource.
             ShortcutIconResource foldericon =
                 Intent.ShortcutIconResource.fromContext(this, R.drawable.live_folder_notes);
             liveFolderIntent.putExtra(LiveFolders.EXTRA_LIVE_FOLDER_ICON, foldericon);
 
-            // Add the display mode of the live folder as an integer. The specified
-            // mode causes the live folder to display as a list.
             liveFolderIntent.putExtra(
                     LiveFolders.EXTRA_LIVE_FOLDER_DISPLAY_MODE,
                     LiveFolders.DISPLAY_MODE_LIST);
 
-            /*
-             * Adds a base action for items in the live folder list, as an Intent. When the
-             * user clicks an individual note in the list, the live folder fires this Intent.
-             *
-             * Its action is ACTION_EDIT, so it triggers the Note Editor activity. Its
-             * data is the URI pattern for a single note identified by its ID. The live folder
-             * automatically adds the ID value of the selected item to the URI pattern.
-             *
-             * As a result, Note Editor is triggered and gets a single note to retrieve by ID.
-             */
+            // 配置点击实时文件夹中某条便签时的基准跳转 Intent（系统会自动在 URI 末尾拼接该条目的 ID）
             Intent returnIntent
                     = new Intent(Intent.ACTION_EDIT, NotePad.Notes.CONTENT_ID_URI_PATTERN);
             liveFolderIntent.putExtra(LiveFolders.EXTRA_LIVE_FOLDER_BASE_INTENT, returnIntent);
 
-            /* Creates an ActivityResult object to propagate back to HOME. Set its result indicator
-             * to OK, and sets the returned Intent to the live folder Intent that was just
-             * constructed.
-             */
             setResult(RESULT_OK, liveFolderIntent);
 
         } else {
-
-            // If the original action was not ACTION_CREATE_LIVE_FOLDER, creates an
-            // ActivityResult with the indicator set to CANCELED, but do not return an Intent
+            // 非法的触发 Action，取消创建并返回空结果
             setResult(RESULT_CANCELED);
         }
 
-        // Closes the Activity. The ActivityObject is propagated back to the caller.
         finish();
     }
 }

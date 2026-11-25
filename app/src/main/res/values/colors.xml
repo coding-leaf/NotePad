@@ -4,4 +4,15 @@
     <color name="primary_dark">#1D4ED8</color>
     <color name="accent">#3B82F6</color>
     <color name="window_background">#F4F6F9</color>
+
+    <color name="surface_white">#FFFFFF</color>
+    <color name="surface_subtle">#F8FAFC</color>
+    <color name="surface_banner_blue">#EFF6FF</color>
+    <color name="divider_line">#E2E8F0</color>
+    <color name="text_primary">#1D2129</color>
+    <color name="text_secondary">#334155</color>
+    <color name="text_muted">#64748B</color>
+    <color name="text_hint">#86909C</color>
+    <color name="text_teal">#0F766E</color>
+    <color name="nav_bar_light">#F8FAFC</color>
 </resources>

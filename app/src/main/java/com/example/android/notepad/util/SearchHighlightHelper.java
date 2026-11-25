@@ -24,18 +24,25 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 
 /**
- * Helper to highlight search keywords in note titles and bodies.
+ * 搜索关键词高亮工具类。
+ * <p>
+ * 用于在 {@link com.example.android.notepad.NotesList} 列表卡片的标题与摘要中，
+ * 对用户输入的检索关键词进行大小写不敏感匹配，并以浅蓝底色与加粗宝蓝色文字进行高亮展示。
  */
 public final class SearchHighlightHelper {
 
+    /** 纯静态工具类禁止实例化。 */
     private SearchHighlightHelper() {}
 
     /**
-     * Highlights search keywords with soft blue background and bold royal blue text.
+     * 对源文本中所有匹配搜索关键词的片段施加浅蓝背景（{@code #DBEAFE}）与粗体宝蓝文字（{@code #2563EB}）高亮。
+     * <p>
+     * 若 {@code text} 为 {@code null} 返回空串；若关键词为空白、长度超过源文本或未命中任何匹配，
+     * 则原样返回源字符串以节省 {@link SpannableString} 分配开销。
      *
-     * @param text The source text.
-     * @param query The search query.
-     * @return Formatted CharSequence with SpannableString highlights, or original text.
+     * @param text 待高亮处理的源文本（如便签标题或摘要）
+     * @param query 用户输入的搜索关键词
+     * @return 带高亮样式的 {@link CharSequence}；无匹配或无需高亮时返回原文本或空串
      */
     public static CharSequence highlight(String text, String query) {
         if (text == null) {
@@ -52,6 +59,7 @@ public final class SearchHighlightHelper {
             return text;
         }
 
+        // 延迟创建 SpannableString，仅在至少命中一次匹配时才分配富文本对象
         SpannableString spannable = null;
         for (int i = 0; i <= textLen - queryLen; ) {
             if (text.regionMatches(true, i, trimmedQuery, 0, queryLen)) {

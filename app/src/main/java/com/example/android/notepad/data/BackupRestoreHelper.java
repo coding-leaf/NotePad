@@ -39,36 +39,46 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 
 /**
- * Handles JSON backup and restore operations with backward compatibility for Schema v4 and v5.
+ * 便签数据的本地 JSON 备份与无损合并恢复助手。
+ * <p>
+ * 负责将 {@link NotePadProvider} 中的全部便签记录序列化为结构化 JSON 文件（Schema v6 格式），
+ * 以及从历史备份 JSON（向后兼容 v4/v5 缺失字段的备份）中按“创建时间 + 标题”去重合并恢复数据，
+ * 避免覆盖用户未冲突的既有便签。
+ * <p>
+ * 主要协作模块：{@link NotePad}、{@link com.example.android.notepad.NotesList}。
  */
 public final class BackupRestoreHelper {
 
+    /** 日志输出标签。 */
     private static final String TAG = "BackupRestoreHelper";
 
+    /** 存储在应用私有文件目录下的默认备份文件名。 */
     public static final String BACKUP_FILE_NAME = "notepad_backup.json";
 
+    /** 全量备份导出使用的字段投影，列索引与游标读取顺序严格一一对应。 */
     private static final String[] BACKUP_PROJECTION = new String[] {
-            NotePad.Notes._ID,                          // 0
-            NotePad.Notes.COLUMN_NAME_TITLE,            // 1
-            NotePad.Notes.COLUMN_NAME_NOTE,             // 2
-            NotePad.Notes.COLUMN_NAME_CREATE_DATE,      // 3
-            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 4
-            NotePad.Notes.COLUMN_NAME_CATEGORY,         // 5
-            NotePad.Notes.COLUMN_NAME_COLOR,            // 6
-            NotePad.Notes.COLUMN_NAME_IS_PINNED,        // 7
-            NotePad.Notes.COLUMN_NAME_STATUS,           // 8
-            NotePad.Notes.COLUMN_NAME_TAGS,             // 9
-            NotePad.Notes.COLUMN_NAME_STYLE_SPANS       // 10
+            NotePad.Notes._ID,                          // 0: 主键 ID
+            NotePad.Notes.COLUMN_NAME_TITLE,            // 1: 标题
+            NotePad.Notes.COLUMN_NAME_NOTE,             // 2: 正文
+            NotePad.Notes.COLUMN_NAME_CREATE_DATE,      // 3: 创建时间
+            NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE,// 4: 修改时间
+            NotePad.Notes.COLUMN_NAME_CATEGORY,         // 5: 分类
+            NotePad.Notes.COLUMN_NAME_COLOR,            // 6: 纸张背景色
+            NotePad.Notes.COLUMN_NAME_IS_PINNED,        // 7: 置顶标记
+            NotePad.Notes.COLUMN_NAME_STATUS,           // 8: 生命周期状态
+            NotePad.Notes.COLUMN_NAME_TAGS,             // 9: 标签
+            NotePad.Notes.COLUMN_NAME_STYLE_SPANS       // 10: 富文本样式 Span
     };
 
+    /** 纯静态工具类禁止实例化。 */
     private BackupRestoreHelper() {}
 
     /**
-     * Serializes all notes in the database into a JSON string (Version 5 format).
+     * 将数据库中的全部便签记录导出为带缩进的 JSON 字符串（Schema v6 格式）。
      *
-     * @param resolver ContentResolver instance.
-     * @return Formatted JSON string.
-     * @throws JSONException if JSON encoding fails.
+     * @param resolver 用于查询便签数据库的内容解析器，不能为 {@code null}
+     * @return 格式化后的完整备份 JSON 字符串（含 {@code version}、{@code exportedAt} 与 {@code notes} 数组）
+     * @throws JSONException 当构建或格式化 JSON 对象失败时抛出
      */
     public static String exportNotesToJsonString(ContentResolver resolver) throws JSONException {
         Cursor cursor = resolver.query(
@@ -88,6 +98,7 @@ public final class BackupRestoreHelper {
                     obj.put(NotePad.Notes.COLUMN_NAME_NOTE, cursor.getString(2));
                     obj.put(NotePad.Notes.COLUMN_NAME_CREATE_DATE, cursor.getLong(3));
                     obj.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, cursor.getLong(4));
+                    // 对可能为 SQL NULL 的扩展字段回退为契约默认值
                     obj.put(NotePad.Notes.COLUMN_NAME_CATEGORY,
                             cursor.isNull(5) ? "" : cursor.getString(5));
                     obj.put(NotePad.Notes.COLUMN_NAME_COLOR,
@@ -115,11 +126,11 @@ public final class BackupRestoreHelper {
     }
 
     /**
-     * Writes all notes in the database to the local JSON backup file.
+     * 将数据库中的全部便签以 UTF-8 编码写入应用私有目录下的 {@link #BACKUP_FILE_NAME} 文件。
      *
-     * @param context Application/Activity Context.
-     * @param resolver ContentResolver instance.
-     * @return Number of notes backed up, or -1 on error.
+     * @param context 用于获取私有文件目录 {@code getFilesDir()} 的上下文对象
+     * @param resolver 用于读取便签数据的内容解析器
+     * @return 成功备份的便签条数；若发生 JSON 或 IO 异常则返回 {@code -1}
      */
     public static int backupNotesToFile(Context context, ContentResolver resolver) {
         try {
@@ -145,11 +156,14 @@ public final class BackupRestoreHelper {
     }
 
     /**
-     * Restores/merges notes from a JSON backup string without destroying non-conflicting existing notes.
+     * 从 JSON 备份字符串中解析并合并恢复便签记录，不会清空现有未冲突的便签。
+     * <p>
+     * 兼容缺失 v5/v6 字段的旧版本备份；按“创建时间 + 标题”联合匹配既有记录，
+     * 命中则覆盖更新，未命中则插入新记录。
      *
-     * @param resolver ContentResolver instance.
-     * @param json The JSON backup string.
-     * @return Number of notes restored or updated, or -1 on error.
+     * @param resolver 用于读写便签数据库的内容解析器
+     * @param json 待恢复的 JSON 备份字符串，为 {@code null} 或空白串时直接返回 {@code -1}
+     * @return 成功恢复或更新的便签条数；若入参无效或解析/写入异常则返回 {@code -1}
      */
     public static int restoreNotesFromJsonString(ContentResolver resolver, String json) {
         if (json == null || json.trim().length() == 0) {
@@ -188,7 +202,7 @@ public final class BackupRestoreHelper {
                 values.put(NotePad.Notes.COLUMN_NAME_TAGS, tags);
                 values.put(NotePad.Notes.COLUMN_NAME_STYLE_SPANS, styleSpans);
 
-                // Check if a note with the same creation date and title already exists
+                // 通过“创建时间 + 标题”判断同一条便签是否已存在，实现幂等合并恢复
                 Cursor existing = resolver.query(
                         NotePad.Notes.CONTENT_URI,
                         new String[] { NotePad.Notes._ID },
@@ -225,11 +239,11 @@ public final class BackupRestoreHelper {
     }
 
     /**
-     * Reads the local JSON backup file and restores all notes.
+     * 从应用私有目录下的本地备份文件 {@link #BACKUP_FILE_NAME} 读取并恢复全部便签。
      *
-     * @param context Application/Activity Context.
-     * @param resolver ContentResolver instance.
-     * @return Number of notes restored, -2 if file does not exist, or -1 on error.
+     * @param context 用于定位应用私有文件目录的上下文对象
+     * @param resolver 用于读写便签数据库的内容解析器
+     * @return 成功恢复或更新的便签条数；若备份文件不存在返回 {@code -2}；若发生读取或解析错误返回 {@code -1}
      */
     public static int restoreNotesFromFile(Context context, ContentResolver resolver) {
         File backupFile = new File(context.getFilesDir(), BACKUP_FILE_NAME);

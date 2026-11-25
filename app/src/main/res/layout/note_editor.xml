@@ -4,9 +4,9 @@
      Licensed under the Apache License, Version 2.0 (the "License");
      you may not use this file except in compliance with the License.
      You may obtain a copy of the License at
-  
+
           http://www.apache.org/licenses/LICENSE-2.0
-  
+
      Unless required by applicable law or agreed to in writing, software
      distributed under the License is distributed on an "AS IS" BASIS,
      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -18,7 +18,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#FFFFFF">
+    android:background="@color/surface_white">
 
     <!-- Unified inline note title input -->
     <EditText
@@ -27,12 +27,13 @@
         android:layout_height="wrap_content"
         android:background="@android:color/transparent"
         android:hint="@string/hint_note_title"
-        android:paddingLeft="16dp"
-        android:paddingRight="16dp"
-        android:paddingTop="16dp"
+        android:minHeight="@dimen/touch_target_min"
+        android:paddingLeft="@dimen/editor_horizontal_padding"
+        android:paddingRight="@dimen/editor_horizontal_padding"
+        android:paddingTop="14dp"
         android:paddingBottom="6dp"
         android:singleLine="true"
-        android:textColor="#1D2129"
+        android:textColor="@color/text_primary"
         android:textSize="20sp"
         android:textStyle="bold" />
 
@@ -42,16 +43,16 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingLeft="16dp"
-        android:paddingRight="16dp"
-        android:paddingBottom="6dp">
+        android:paddingLeft="@dimen/editor_horizontal_padding"
+        android:paddingRight="@dimen/editor_horizontal_padding"
+        android:paddingBottom="4dp">
 
         <TextView
             android:id="@+id/note_meta"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:textColor="#86909C"
+            android:textColor="@color/text_hint"
             android:textSize="12sp" />
 
         <TextView
@@ -61,12 +62,14 @@
             android:background="@drawable/bg_category_chip"
             android:clickable="true"
             android:focusable="true"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp"
+            android:gravity="center"
+            android:minHeight="36dp"
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp"
             android:paddingTop="4dp"
             android:paddingBottom="4dp"
             android:text="@string/category_add_chip"
-            android:textColor="#2563EB"
+            android:textColor="@color/primary"
             android:textSize="12sp" />
 
     </LinearLayout>
@@ -76,9 +79,9 @@
         android:id="@+id/editor_tag_scroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingLeft="16dp"
-        android:paddingRight="16dp"
-        android:paddingBottom="8dp"
+        android:paddingLeft="@dimen/editor_horizontal_padding"
+        android:paddingRight="@dimen/editor_horizontal_padding"
+        android:paddingBottom="4dp"
         android:scrollbars="none">
 
         <LinearLayout
@@ -91,17 +94,18 @@
             <TextView
                 android:id="@+id/btn_add_tag"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
-                android:background="@drawable/bg_tag_pill"
+                android:layout_height="@dimen/touch_target_min"
+                android:background="@drawable/bg_tag_pill_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_add_tag"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
                 android:text="@string/editor_add_tag_btn"
-                android:textColor="#2563EB"
-                android:textSize="11sp" />
+                android:textColor="@color/primary"
+                android:textSize="12sp" />
 
         </LinearLayout>
     </HorizontalScrollView>
@@ -110,16 +114,16 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#E2E8F0" />
+        android:background="@color/divider_line" />
 
     <!-- Lightweight editor WYSIWYG rich-text & block format toolbar -->
     <HorizontalScrollView
         android:id="@+id/editor_quick_bar"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
-        android:background="#F8FAFC"
-        android:paddingLeft="10dp"
-        android:paddingRight="10dp"
+        android:layout_height="@dimen/editor_toolbar_height"
+        android:background="@color/surface_subtle"
+        android:paddingLeft="@dimen/editor_horizontal_padding"
+        android:paddingRight="@dimen/editor_horizontal_padding"
         android:scrollbars="none">
 
         <LinearLayout
@@ -131,164 +135,174 @@
             <TextView
                 android:id="@+id/btn_format_heading"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_format_heading"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/format_heading"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="11sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btn_format_bold"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_format_bold"
                 android:focusable="true"
                 android:gravity="center"
-                android:minWidth="28dp"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/format_bold"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btn_format_italic"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_format_italic"
                 android:focusable="true"
                 android:gravity="center"
-                android:minWidth="28dp"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/format_italic"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="12sp"
+                android:textSize="14sp"
                 android:textStyle="italic" />
 
             <TextView
                 android:id="@+id/btn_format_underline"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_format_underline"
                 android:focusable="true"
                 android:gravity="center"
-                android:minWidth="28dp"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/format_underline"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="12sp" />
+                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/btn_format_highlight"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_format_highlight"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/format_highlight"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/btn_format_bullet"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_format_bullet"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/format_bullet"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/btn_format_number"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
                 android:contentDescription="@string/cd_format_number"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/format_number"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/btn_todo_toggle"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
+                android:contentDescription="@string/quick_insert_todo"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/quick_insert_todo"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/btn_quick_divider"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
+                android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
+                android:contentDescription="@string/quick_insert_divider"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/quick_insert_divider"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/btn_quick_image"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
-                android:background="@drawable/bg_format_toggle"
+                android:layout_height="@dimen/touch_target_min"
+                android:background="@drawable/bg_format_toggle_touch"
                 android:clickable="true"
+                android:contentDescription="@string/quick_insert_image"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:minWidth="@dimen/touch_target_min"
+                android:paddingLeft="10dp"
+                android:paddingRight="10dp"
                 android:text="@string/quick_insert_image"
                 android:textColor="@color/text_format_toggle"
-                android:textSize="11sp" />
+                android:textSize="13sp" />
 
         </LinearLayout>
     </HorizontalScrollView>
@@ -297,7 +311,7 @@
         android:id="@+id/editor_quick_divider"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#E2E8F0" />
+        android:background="@color/divider_line" />
 
     <!-- Main note body editor with subtle lined paper effect -->
     <view
@@ -311,9 +325,12 @@
         android:gravity="top"
         android:inputType="textMultiLine"
         android:lineSpacingExtra="4dp"
-        android:padding="16dp"
+        android:paddingLeft="@dimen/editor_horizontal_padding"
+        android:paddingRight="@dimen/editor_horizontal_padding"
+        android:paddingTop="16dp"
+        android:paddingBottom="16dp"
         android:scrollbars="vertical"
-        android:textColor="#334155"
+        android:textColor="@color/text_secondary"
         android:textSize="17sp" />
 
 </LinearLayout>

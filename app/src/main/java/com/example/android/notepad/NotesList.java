@@ -16,6 +16,7 @@
 
 package com.example.android.notepad;
 
+import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.app.ListActivity;
 import android.content.ClipData;
@@ -30,6 +31,7 @@ import android.database.Cursor;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.ContextMenu;
@@ -47,6 +49,8 @@ import android.widget.SearchView;
 import android.widget.SimpleCursorAdapter;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 import com.example.android.notepad.data.BackupRestoreHelper;
 import com.example.android.notepad.util.CardColorHelper;
@@ -54,10 +58,13 @@ import com.example.android.notepad.util.NoteShareHelper;
 import com.example.android.notepad.util.SearchHighlightHelper;
 import com.example.android.notepad.util.TagHelper;
 import com.example.android.notepad.util.TodoHelper;
+import com.example.android.notepad.util.UiInsetsHelper;
 import com.example.android.notepad.widget.BatchActionBarView;
 import com.example.android.notepad.widget.InsightsHeatmapDialog;
 import com.example.android.notepad.widget.NotebookHubDialog;
 import com.example.android.notepad.widget.RandomWalkDialog;
+
+import android.view.Gravity;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -68,18 +75,24 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Main application Activity: displays notes in three workspace spaces (Active, Archived, Trashed),
- * hosts the 16x7 native Canvas contribution heatmap, handles Memora-style bottom capsule multi-select dock,
- * and provides flomo-style serendipitous Random Walk reviews.
+ * 应用主入口笔记列表 Activity。
+ * <p>
+ * 负责展示“全部笔记 / 已归档 / 最近删除”三大工作区、横向笔记本分类与标签筛选胶囊栏、
+ * 实时关键词搜索高亮、底部悬浮批量多选操作栏，以及热力图统计与随机漫步弹窗入口，
+ * 并通过 {@link UiInsetsHelper} 统一适配全面屏、挖孔屏与底部手势导航栏。
  */
 public class NotesList extends ListActivity {
 
     private static final String TAG = "NotesList";
 
+    /** 笔记 JSON 备份文件名称（与 {@link BackupRestoreHelper} 保持一致）。 */
     public static final String BACKUP_FILE_NAME = BackupRestoreHelper.BACKUP_FILE_NAME;
 
+    /** 工作区常量：活跃笔记空间。 */
     public static final int WORKSPACE_ACTIVE = 0;
+    /** 工作区常量：已归档笔记空间。 */
     public static final int WORKSPACE_ARCHIVED = 1;
+    /** 工作区常量：最近删除回收站空间。 */
     public static final int WORKSPACE_TRASHED = 2;
 
     /**
@@ -124,6 +137,7 @@ public class NotesList extends ListActivity {
     // Multi-select batch mode
     private boolean mIsBatchMode = false;
     private final Set<Long> mSelectedIds = new HashSet<Long>();
+    private Object mBatchBackCallback;
 
     // UI View handles
     private ImageButton mBtnNotebookHub;
@@ -143,33 +157,51 @@ public class NotesList extends ListActivity {
     private BatchActionBarView mBatchActionBar;
 
     /**
-     * Highlights search keywords with soft blue background, bold royal blue text.
+     * 对匹配搜索词的文本执行高亮渲染。
+     *
+     * @param text  待展示的原始标题或正文文本
+     * @param query 当前搜索关键词，为空时返回原文本
+     * @return 带浅蓝底色高亮 Span 的文本序列
      */
     CharSequence highlightText(String text, String query) {
         return SearchHighlightHelper.highlight(text, query);
     }
 
     /**
-     * Counts checked (☑) and total (☐ + ☑) todo items in a note body.
+     * 统计正文中的已完成与总待办事项数量。
+     *
+     * @param noteText 笔记正文字符串
+     * @return 长度为 2 的整型数组：{@code [已完成数量, 待办总数量]}
      */
     public static int[] countTodos(String noteText) {
         return TodoHelper.countTodos(noteText);
     }
 
     /**
-     * Applies dynamic per-note background color and matching subtle border to a card container.
+     * 为笔记卡片容器应用纸张底色与细边框样式。
+     *
+     * @param cardContainer 卡片视图容器
+     * @param color         笔记纸张色值常量
      */
     void applyCardColor(View cardContainer, int color) {
         CardColorHelper.applyCardColor(cardContainer, color);
     }
 
     /**
-     * Styles the todo progress badge with soft green when all tasks are done, or warm amber otherwise.
+     * 为待办完成度徽章设置圆角底色与边框样式。
+     *
+     * @param badgeView    待办徽章文本视图
+     * @param allCompleted 待办项是否全部勾选完成
      */
     void applyTodoBadgeStyle(TextView badgeView, boolean allCompleted) {
         CardColorHelper.applyTodoBadgeStyle(badgeView, allCompleted);
     }
 
+    /**
+     * 初始化主列表界面、接入 Edge-to-Edge 系统栏与安全区避让、绑定各类导航与列表适配器。
+     *
+     * @param savedInstanceState 状态恢复 Bundle，首次启动为 {@code null}
+     */
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -177,6 +209,9 @@ public class NotesList extends ListActivity {
             mSelectedTag = savedInstanceState.getString(STATE_SELECTED_TAG);
         }
         setContentView(R.layout.notes_list);
+        UiInsetsHelper.configureModernSystemBars(this);
+        // 为主内容列容器应用水平安全区（横屏挖孔与侧边导航栏），顶部由 ActionBar 宿主承担
+        UiInsetsHelper.applyRootInsets(findViewById(R.id.notes_list_content), false, false, true, false);
         setDefaultKeyMode(DEFAULT_KEYS_SHORTCUT);
 
         Intent intent = getIntent();
@@ -277,8 +312,11 @@ public class NotesList extends ListActivity {
             });
         }
 
-        // 6. ListView and CursorAdapter setup
+        // 6. 列表视图、Edge-to-Edge 底部安全区与 CursorAdapter 初始化
         final ListView listView = getListView();
+        UiInsetsHelper.applyBottomPaddingInset(listView);
+        UiInsetsHelper.applyBottomMarginInset(mFabAdd);
+        UiInsetsHelper.applyBottomMarginInset(mBatchActionBar);
         listView.setOnCreateContextMenuListener(this);
         listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
             @Override
@@ -528,6 +566,9 @@ public class NotesList extends ListActivity {
         updateNavigationAndTitle();
     }
 
+    /**
+     * 页面回到前台时刷新分类筛选栏、重新查询笔记并更新顶部导航状态。
+     */
     @Override
     protected void onResume() {
         super.onResume();
@@ -536,6 +577,11 @@ public class NotesList extends ListActivity {
         updateNavigationAndTitle();
     }
 
+    /**
+     * 保存当前激活的标签筛选条件，防止配置变更或后台回收后丢失。
+     *
+     * @param outState 用于保存瞬态 UI 状态的 Bundle
+     */
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
@@ -544,15 +590,25 @@ public class NotesList extends ListActivity {
         }
     }
 
+    /**
+     * 页面销毁前释放预测性返回回调并将适配器游标置空以释放数据库句柄。
+     */
     @Override
     protected void onDestroy() {
+        unregisterBatchBackCallback();
         if (mAdapter != null) {
             mAdapter.changeCursor(null);
         }
         super.onDestroy();
     }
 
+    /**
+     * 兼容 Android 12 及以下系统拦截返回键：若处于批量多选模式则优先退出批量模式。
+     * Android 13+（含 Android 16 预测性返回手势）由 {@link #registerBatchBackCallback()} 接管。
+     */
     @Override
+    @SuppressLint("GestureBackNavigation")
+    @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (mIsBatchMode) {
             exitBatchMode();
@@ -562,7 +618,38 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * Opens the ColorOS-inspired Notebook Hub directory dialog.
+     * 在 Android 13+（API 33+）上为批量多选模式注册系统预测性返回手势回调，确保手势返回先退出多选。
+     */
+    private void registerBatchBackCallback() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && mBatchBackCallback == null) {
+            OnBackInvokedCallback callback = new OnBackInvokedCallback() {
+                @Override
+                public void onBackInvoked() {
+                    if (mIsBatchMode) {
+                        exitBatchMode();
+                    }
+                }
+            };
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            mBatchBackCallback = callback;
+        }
+    }
+
+    /**
+     * 在退出批量模式或销毁页面时注销 Android 13+ 返回回调，恢复系统默认预测性返回行为。
+     */
+    private void unregisterBatchBackCallback() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && mBatchBackCallback instanceof OnBackInvokedCallback) {
+            getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                    (OnBackInvokedCallback) mBatchBackCallback);
+            mBatchBackCallback = null;
+        }
+    }
+
+    /**
+     * 打开分组卡片式“笔记本中心”导航弹窗。
      */
     void openNotebookHub() {
         NotebookHubDialog.show(this, mCurrentWorkspace, mCurrentCategory,
@@ -597,21 +684,19 @@ public class NotesList extends ListActivity {
                     }
 
                     @Override
-                    public void onNotebookCreated(String categoryName) {
-                        mCurrentCategory = categoryName;
-                        if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
-                            switchWorkspace(WORKSPACE_ACTIVE);
-                        } else {
-                            refreshCategoryFilterBar();
-                            updateNavigationAndTitle();
-                            performQuery(mCurrentFilter);
+                    public void onNotebookDeleted(String categoryName) {
+                        if (categoryName != null && categoryName.equals(mCurrentCategory)) {
+                            mCurrentCategory = null;
                         }
+                        refreshCategoryFilterBar();
+                        updateNavigationAndTitle();
+                        performQuery(mCurrentFilter);
                     }
                 });
     }
 
     /**
-     * Opens the secondary-menu Insights & 16x7 Contribution Heatmap dialog.
+     * 打开二级菜单中的“数据统计与记录热力图”弹窗。
      */
     void openInsightsDialog() {
         InsightsHeatmapDialog.show(this, mHeatmapDayStartMs,
@@ -628,10 +713,20 @@ public class NotesList extends ListActivity {
                 });
     }
 
+    /**
+     * 统计信息更新钩子（当前由 {@link InsightsHeatmapDialog} 在弹窗开启时按需实时计算）。
+     */
     void updateInsights() {
-        // Insights are now rendered on-demand inside InsightsHeatmapDialog.
     }
 
+    /**
+     * 应用从热力图选中的单日时间范围筛选并刷新列表。
+     *
+     * @param dayStartMs 目标日期零点时间戳（毫秒）
+     * @param dayEndMs   目标日期末尾时间戳（毫秒）
+     * @param dateKey    格式化日期文本（用于横幅提示）
+     * @param count      当日记录条数
+     */
     void applyHeatmapDayFilter(long dayStartMs, long dayEndMs, String dateKey, int count) {
         mHeatmapDayStartMs = dayStartMs;
         mHeatmapDayEndMs = dayEndMs;
@@ -651,7 +746,7 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * Clears any active single-day filter applied from the heatmap.
+     * 清除当前激活的热力图单日筛选条件并重新加载列表。
      */
     void clearHeatmapDayFilter() {
         mHeatmapDayStartMs = 0;
@@ -663,7 +758,9 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * Switches between Active (0), Archived (1), and Trashed (2) workspaces.
+     * 切换当前展示的工作区空间（全部笔记 / 已归档 / 最近删除）。
+     *
+     * @param workspace 目标工作区常量（{@link #WORKSPACE_ACTIVE} 等）
      */
     public void switchWorkspace(int workspace) {
         if (mCurrentWorkspace == workspace && !mIsBatchMode) {
@@ -688,10 +785,18 @@ public class NotesList extends ListActivity {
         performQuery(mCurrentFilter);
     }
 
+    /**
+     * 获取当前激活的工作区常量。
+     *
+     * @return 工作区标识整数（{@link #WORKSPACE_ACTIVE}、{@link #WORKSPACE_ARCHIVED} 或 {@link #WORKSPACE_TRASHED}）
+     */
     public int getCurrentWorkspace() {
         return mCurrentWorkspace;
     }
 
+    /**
+     * 根据当前工作区、选中笔记本与标签同步顶部栏可见性及 ActionBar 标题。
+     */
     private void updateNavigationAndTitle() {
         if (mCurrentWorkspace == WORKSPACE_ACTIVE) {
             if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.VISIBLE);
@@ -723,6 +828,9 @@ public class NotesList extends ListActivity {
         updateWorkspaceBannerTitle();
     }
 
+    /**
+     * 更新已归档或最近删除空间顶部横幅中的计数提示文本。
+     */
     private void updateWorkspaceBannerTitle() {
         if (mTextWorkspaceBannerTitle == null) {
             return;
@@ -738,7 +846,7 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * Refreshes the horizontal category capsule filter bar.
+     * 重建顶部横向笔记本分类胶囊与结构化 {@code #标签} 筛选胶囊栏。
      */
     void refreshCategoryFilterBar() {
         if (mCategoryChipsContainer == null) {
@@ -748,28 +856,28 @@ public class NotesList extends ListActivity {
 
         List<String> categories = NotebookHubDialog.getMergedNotebooks(this, getContentResolver());
 
-        // "All Notes" capsule
+        // “全部笔记”胶囊
         addCategoryChip(getString(R.string.filter_category_all), null);
 
-        // Specific category capsules
+        // 各自定义笔记本胶囊
         for (String cat : categories) {
             addCategoryChip(cat, cat);
         }
 
-        // "Uncategorized" capsule
+        // “未分类”胶囊
         addCategoryChip(getString(R.string.filter_category_uncategorized), "");
 
-        // Structured #tag filter chips (only appended when tags exist or a tag filter is active)
+        // 若库中存在标签或当前有激活标签筛选，则追加分隔竖线与 #标签 胶囊
         List<String> distinctTags = TagHelper.queryDistinctTags(getContentResolver());
         if (mSelectedTag != null && mSelectedTag.length() > 0 && !distinctTags.contains(mSelectedTag)) {
             distinctTags.add(0, mSelectedTag);
         }
         if (!distinctTags.isEmpty()) {
-            float density = getResources().getDisplayMetrics().density;
             View divider = new View(this);
             LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
-                    Math.max(1, (int) (1 * density)), (int) (18 * density));
-            divLp.rightMargin = (int) (8 * density);
+                    Math.max(1, UiInsetsHelper.dpToPx(this, 1f)),
+                    UiInsetsHelper.dpToPx(this, 18f));
+            divLp.rightMargin = UiInsetsHelper.dpToPx(this, 8f);
             divider.setLayoutParams(divLp);
             divider.setBackgroundColor(0xFFCBD5E1);
             mCategoryChipsContainer.addView(divider);
@@ -783,25 +891,33 @@ public class NotesList extends ListActivity {
         }
     }
 
+    /**
+     * 向顶部横向筛选栏添加一个结构化标签胶囊按钮。
+     *
+     * @param label    胶囊展示文案（如 {@code #学习}）
+     * @param tagValue 对应的标签筛选值（{@code null} 表示清除标签筛选）
+     */
     private void addTagChip(String label, final String tagValue) {
         TextView chip = new TextView(this);
         chip.setText(label);
         chip.setTextSize(13);
+        chip.setGravity(Gravity.CENTER);
+        chip.setMinHeight(UiInsetsHelper.dpToPx(this, 36f));
 
         final boolean isSelected = (tagValue != null && tagValue.equals(mSelectedTag));
 
-        float density = getResources().getDisplayMetrics().density;
-        chip.setPadding((int) (14 * density), (int) (6 * density),
-                (int) (14 * density), (int) (6 * density));
+        int padH = UiInsetsHelper.dpToPx(this, 14f);
+        int padV = UiInsetsHelper.dpToPx(this, 6f);
+        chip.setPadding(padH, padV, padH, padV);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = (int) (8 * density);
+        lp.rightMargin = UiInsetsHelper.dpToPx(this, 8f);
         chip.setLayoutParams(lp);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(16 * density);
+        bg.setCornerRadius(UiInsetsHelper.dpToPx(this, 18f));
 
         if (isSelected) {
             bg.setColor(0xFF0F766E);
@@ -809,11 +925,11 @@ public class NotesList extends ListActivity {
             chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         } else {
             bg.setColor(0xFFFFFFFF);
-            bg.setStroke(Math.max(1, (int) (1 * density)), 0xFFCBD5E1);
+            bg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(this, 1f)), 0xFFCBD5E1);
             chip.setTextColor(0xFF0F766E);
             chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
         }
-        chip.setBackgroundDrawable(bg);
+        chip.setBackground(bg);
 
         chip.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -825,6 +941,11 @@ public class NotesList extends ListActivity {
         mCategoryChipsContainer.addView(chip);
     }
 
+    /**
+     * 设置当前激活的标签筛选并刷新列表。
+     *
+     * @param tag 目标标签名；传 {@code null} 或空白字符串表示显示全部标签
+     */
     void setTagFilter(String tag) {
         if (tag != null && tag.trim().length() == 0) {
             tag = null;
@@ -835,30 +956,43 @@ public class NotesList extends ListActivity {
         performQuery(mCurrentFilter);
     }
 
+    /**
+     * 获取当前激活的标签筛选值。
+     *
+     * @return 当前筛选标签名，未激活时返回 {@code null}
+     */
     String getSelectedTag() {
         return mSelectedTag;
     }
 
+    /**
+     * 向顶部横向筛选栏添加一个笔记本分类胶囊按钮。
+     *
+     * @param label         胶囊显示名称
+     * @param categoryValue 对应分类值（{@code null} 为全部，{@code ""} 为未分类）
+     */
     private void addCategoryChip(String label, final String categoryValue) {
         TextView chip = new TextView(this);
         chip.setText(label);
         chip.setTextSize(13);
+        chip.setGravity(Gravity.CENTER);
+        chip.setMinHeight(UiInsetsHelper.dpToPx(this, 36f));
 
         boolean isSelected = (mCurrentCategory == null && categoryValue == null)
                 || (mCurrentCategory != null && mCurrentCategory.equals(categoryValue));
 
-        float density = getResources().getDisplayMetrics().density;
-        chip.setPadding((int) (14 * density), (int) (6 * density),
-                (int) (14 * density), (int) (6 * density));
+        int padH = UiInsetsHelper.dpToPx(this, 14f);
+        int padV = UiInsetsHelper.dpToPx(this, 6f);
+        chip.setPadding(padH, padV, padH, padV);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = (int) (8 * density);
+        lp.rightMargin = UiInsetsHelper.dpToPx(this, 8f);
         chip.setLayoutParams(lp);
 
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(16 * density);
+        bg.setCornerRadius(UiInsetsHelper.dpToPx(this, 18f));
 
         if (isSelected) {
             bg.setColor(0xFF2563EB);
@@ -866,11 +1000,11 @@ public class NotesList extends ListActivity {
             chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         } else {
             bg.setColor(0xFFFFFFFF);
-            bg.setStroke(Math.max(1, (int) (1 * density)), 0xFFE2E8F0);
+            bg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(this, 1f)), 0xFFE2E8F0);
             chip.setTextColor(0xFF475569);
             chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
         }
-        chip.setBackgroundDrawable(bg);
+        chip.setBackground(bg);
 
         chip.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -882,6 +1016,11 @@ public class NotesList extends ListActivity {
         mCategoryChipsContainer.addView(chip);
     }
 
+    /**
+     * 设置当前激活的笔记本分类筛选并刷新列表。
+     *
+     * @param category 分类名称（{@code null} 为全部，{@code ""} 为未分类）
+     */
     void setCategoryFilter(String category) {
         mCurrentCategory = category;
         refreshCategoryFilterBar();
@@ -889,12 +1028,19 @@ public class NotesList extends ListActivity {
         performQuery(mCurrentFilter);
     }
 
+    /**
+     * 获取当前激活的笔记本分类筛选值。
+     *
+     * @return 分类名称字符串，未限定分类时返回 {@code null}
+     */
     String getCurrentCategory() {
         return mCurrentCategory;
     }
 
     /**
-     * Performs a query on the ContentProvider, filtering by workspace, search, category, and date.
+     * 按当前工作区、热力图日期范围、搜索关键词、笔记本分类与精确标签条件查询笔记并刷新列表适配器。
+     *
+     * @param queryText 搜索关键词，为 {@code null} 或空串时不限制关键字
      */
     void performQuery(String queryText) {
         mCurrentFilter = queryText;
@@ -991,6 +1137,11 @@ public class NotesList extends ListActivity {
         }
     }
 
+    /**
+     * 组合有效排序语句：活跃空间优先按置顶降序，其次拼接当前选择的二级排序规则。
+     *
+     * @return 传递给 ContentProvider 的 SQL ORDER BY 子句
+     */
     private String buildEffectiveSortOrder() {
         if (mCurrentWorkspace == WORKSPACE_ACTIVE) {
             return NotePad.Notes.COLUMN_NAME_IS_PINNED + " DESC, " + mSecondarySortOrder;
@@ -999,6 +1150,9 @@ public class NotesList extends ListActivity {
         }
     }
 
+    /**
+     * 根据当前筛选条件与工作区类型更新列表空状态提示的标题与副标题。
+     */
     private void updateEmptyState() {
         if (mEmptyTitleView == null || mEmptySubtitleView == null) {
             return;
@@ -1025,6 +1179,14 @@ public class NotesList extends ListActivity {
         }
     }
 
+    /**
+     * 处理列表项点击事件：批量模式下切换勾选态，常规模式下返回选定 URI 或跳转至编辑器。
+     *
+     * @param l        触发点击的 ListView
+     * @param v        被点击的列表项视图
+     * @param position 列表项索引位置
+     * @param id       对应笔记数据库记录 ID
+     */
     @Override
     protected void onListItemClick(ListView l, View v, int position, long id) {
         if (mIsBatchMode) {
@@ -1045,11 +1207,17 @@ public class NotesList extends ListActivity {
     }
 
     // =========================================================================
-    // Multi-Select Batch Mode
+    // 批量多选模式
     // =========================================================================
 
+    /**
+     * 进入多选批量操作模式并显示底部悬浮操作胶囊栏。
+     *
+     * @param initialSelectedId 触发进入时默认勾选的笔记 ID（小于等于 0 时不预选）
+     */
     public void enterBatchMode(long initialSelectedId) {
         mIsBatchMode = true;
+        registerBatchBackCallback();
         mSelectedIds.clear();
         if (initialSelectedId > 0) {
             mSelectedIds.add(initialSelectedId);
@@ -1069,8 +1237,12 @@ public class NotesList extends ListActivity {
         invalidateOptionsMenu();
     }
 
+    /**
+     * 退出批量多选模式、清空已选集合并恢复新建悬浮按钮。
+     */
     public void exitBatchMode() {
         mIsBatchMode = false;
+        unregisterBatchBackCallback();
         mSelectedIds.clear();
         if (mBatchActionBar != null) {
             mBatchActionBar.setVisibility(View.GONE);
@@ -1084,14 +1256,29 @@ public class NotesList extends ListActivity {
         invalidateOptionsMenu();
     }
 
+    /**
+     * 判断当前是否处于批量多选模式。
+     *
+     * @return 处于批量模式返回 {@code true}，否则返回 {@code false}
+     */
     public boolean isBatchMode() {
         return mIsBatchMode;
     }
 
+    /**
+     * 获取当前已勾选笔记 ID 的防御性拷贝集合。
+     *
+     * @return 已勾选笔记 ID 集合副本
+     */
     public Set<Long> getSelectedIds() {
         return new HashSet<Long>(mSelectedIds);
     }
 
+    /**
+     * 切换单条笔记在批量模式下的勾选状态并刷新胶囊栏计数。
+     *
+     * @param noteId 目标笔记数据库 ID
+     */
     public void toggleItemSelection(long noteId) {
         if (mSelectedIds.contains(noteId)) {
             mSelectedIds.remove(noteId);
@@ -1106,6 +1293,9 @@ public class NotesList extends ListActivity {
         }
     }
 
+    /**
+     * 切换批量操作中的“全选 / 全不选”状态并刷新所有列表项勾选外观。
+     */
     private void handleBatchSelectAllToggle() {
         if (mAdapter == null) return;
         int total = mAdapter.getCount();
@@ -1133,6 +1323,9 @@ public class NotesList extends ListActivity {
         mAdapter.notifyDataSetChanged();
     }
 
+    /**
+     * 根据当前所在工作区批量执行“归档”或“恢复为活跃笔记”操作。
+     */
     private void handleBatchArchiveOrRestore() {
         if (mSelectedIds.isEmpty()) {
             Toast.makeText(this, R.string.batch_select_none_toast, Toast.LENGTH_SHORT).show();
@@ -1168,6 +1361,9 @@ public class NotesList extends ListActivity {
         updateInsights();
     }
 
+    /**
+     * 弹出卡片纸张色板对话框，为所有已勾选笔记批量更换卡片颜色。
+     */
     private void handleBatchColorChange() {
         if (mSelectedIds.isEmpty()) {
             Toast.makeText(this, R.string.batch_select_none_toast, Toast.LENGTH_SHORT).show();
@@ -1214,6 +1410,9 @@ public class NotesList extends ListActivity {
                 .show();
     }
 
+    /**
+     * 批量删除已勾选笔记：回收站内弹窗确认后彻底删除，其余空间则软删除移至最近删除。
+     */
     private void handleBatchDeleteOrTrash() {
         if (mSelectedIds.isEmpty()) {
             Toast.makeText(this, R.string.batch_select_none_toast, Toast.LENGTH_SHORT).show();
@@ -1266,9 +1465,15 @@ public class NotesList extends ListActivity {
     }
 
     // =========================================================================
-    // Single-Note Lifecycle Operations & Test Delegation
+    // 单条笔记生命周期操作与测试委托方法
     // =========================================================================
 
+    /**
+     * 切换单条笔记的置顶状态并刷新排序。
+     *
+     * @param noteId 目标笔记 ID
+     * @param pin    {@code true} 为置顶，{@code false} 为取消置顶
+     */
     void toggleNotePin(long noteId, boolean pin) {
         Uri noteUri = ContentUris.withAppendedId(NotePad.Notes.CONTENT_ID_URI_BASE, noteId);
         ContentValues values = new ContentValues();
@@ -1279,6 +1484,11 @@ public class NotesList extends ListActivity {
                 Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * 将单条笔记软删除移入“最近删除”回收站并自动取消置顶。
+     *
+     * @param noteId 目标笔记 ID
+     */
     void moveNoteToTrash(long noteId) {
         Uri noteUri = ContentUris.withAppendedId(NotePad.Notes.CONTENT_ID_URI_BASE, noteId);
         ContentValues values = new ContentValues();
@@ -1291,6 +1501,11 @@ public class NotesList extends ListActivity {
         Toast.makeText(this, R.string.note_trashed, Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * 将已归档或已删除的单条笔记恢复至活跃空间。
+     *
+     * @param noteId 目标笔记 ID
+     */
     void restoreNote(long noteId) {
         Uri noteUri = ContentUris.withAppendedId(NotePad.Notes.CONTENT_ID_URI_BASE, noteId);
         ContentValues values = new ContentValues();
@@ -1302,6 +1517,11 @@ public class NotesList extends ListActivity {
         Toast.makeText(this, R.string.note_restored, Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * 将单条笔记归档并自动取消置顶。
+     *
+     * @param noteId 目标笔记 ID
+     */
     void archiveNote(long noteId) {
         Uri noteUri = ContentUris.withAppendedId(NotePad.Notes.CONTENT_ID_URI_BASE, noteId);
         ContentValues values = new ContentValues();
@@ -1314,12 +1534,19 @@ public class NotesList extends ListActivity {
         Toast.makeText(this, R.string.note_archived, Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * 取消归档，将单条笔记恢复至活跃空间。
+     *
+     * @param noteId 目标笔记 ID
+     */
     void unarchiveNote(long noteId) {
         restoreNote(noteId);
     }
 
     /**
-     * Hard-deletes note by row ID. Retained for direct test compatibility.
+     * 按行 ID 彻底硬删除单条笔记（保留用于仪器测试直接调用兼容）。
+     *
+     * @param noteId 目标笔记 ID
      */
     void deleteNoteById(long noteId) {
         Uri noteUri = ContentUris.withAppendedId(NotePad.Notes.CONTENT_ID_URI_BASE, noteId);
@@ -1330,6 +1557,9 @@ public class NotesList extends ListActivity {
         Toast.makeText(this, R.string.note_deleted, Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * 弹窗二次确认后清空“最近删除”回收站内的全部笔记。
+     */
     void emptyTrash() {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.dialog_empty_trash_title)
@@ -1351,10 +1581,20 @@ public class NotesList extends ListActivity {
                 .show();
     }
 
+    /**
+     * 委托 {@link BackupRestoreHelper} 将全部笔记导出为本地 JSON 备份文件。
+     *
+     * @return 成功导出的笔记条数；空库或失败时返回负值
+     */
     int backupNotesToFile() {
         return BackupRestoreHelper.backupNotesToFile(this, getContentResolver());
     }
 
+    /**
+     * 委托 {@link BackupRestoreHelper} 从本地 JSON 备份文件恢复并去重导入笔记。
+     *
+     * @return 成功导入的笔记条数；文件不存在返回 {@code -2}，其余错误返回负值
+     */
     int restoreNotesFromFile() {
         int count = BackupRestoreHelper.restoreNotesFromFile(this, getContentResolver());
         if (count > 0) {
@@ -1365,10 +1605,23 @@ public class NotesList extends ListActivity {
         return count;
     }
 
+    /**
+     * 以纯文本方式分享单条笔记内容。
+     *
+     * @param title    笔记标题
+     * @param content  笔记正文
+     * @param category 所属笔记本分类
+     */
     void shareNote(String title, String content, String category) {
         NoteShareHelper.sharePlainText(this, title, content, category);
     }
 
+    /**
+     * 弹窗确认后永久删除指定笔记。
+     *
+     * @param noteId 目标笔记 ID
+     * @param title  笔记标题（保留签名兼容）
+     */
     void confirmAndDeleteNote(final long noteId, String title) {
         new AlertDialog.Builder(this)
                 .setTitle(R.string.dialog_delete_title)
@@ -1669,6 +1922,9 @@ public class NotesList extends ListActivity {
         return false;
     }
 
+    /**
+     * 弹出备份与恢复功能选择对话框（导出 JSON、从文件恢复、复制备份 JSON 到剪贴板）。
+     */
     private void showBackupRestoreDialog() {
         String[] options = new String[] {
                 getString(R.string.backup_action_export),

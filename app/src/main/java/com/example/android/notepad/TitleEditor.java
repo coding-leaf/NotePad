@@ -25,144 +25,131 @@ import android.view.View;
 import android.widget.EditText;
 
 /**
- * This Activity allows the user to edit a note's title. It displays a floating window
- * containing an EditText.
- *
- * NOTE: Notice that the provider operations in this Activity are taking place on the UI thread.
- * This is not a good practice. It is only done here to make the code more readable. A real
- * application should use the {@link android.content.AsyncQueryHandler}
- * or {@link android.os.AsyncTask} object to perform operations asynchronously on a separate thread.
+ * 笔记标题快速编辑弹窗 Activity。
+ * <p>
+ * 以 Material 对话框主题展示单行标题输入框，响应 {@link #EDIT_TITLE_ACTION}
+ * 或来自笔记列表的标题编辑请求，并在 {@link #onPause()} 时自动将新标题写回 {@link NotePadProvider}。
  */
 public class TitleEditor extends Activity {
 
-    /**
-     * This is a special intent action that means "edit the title of a note".
-     */
+    /** 触发“编辑笔记标题”自定义操作的 Intent Action 常量。 */
     public static final String EDIT_TITLE_ACTION = "com.android.notepad.action.EDIT_TITLE";
 
-    // Creates a projection that returns the note ID and the note contents.
+    /** 查询笔记 ID 与标题列的投影数组。 */
     private static final String[] PROJECTION = new String[] {
             NotePad.Notes._ID, // 0
             NotePad.Notes.COLUMN_NAME_TITLE, // 1
     };
 
-    // The position of the title column in a Cursor returned by the provider.
+    /** 标题列在 {@link #PROJECTION} 中的索引。 */
     private static final int COLUMN_INDEX_TITLE = 1;
 
-    // A Cursor object that will contain the results of querying the provider for a note.
     private Cursor mCursor;
-
-    // An EditText object for preserving the edited title.
     private EditText mText;
-
-    // A URI object for the note whose title is being edited.
     private Uri mUri;
 
     /**
-     * This method is called by Android when the Activity is first started. From the incoming
-     * Intent, it determines what kind of editing is desired, and then does it.
+     * 初始化对话框界面、解析目标笔记 URI 并执行首次数据查询。
+     *
+     * @param savedInstanceState 销毁重建时恢复的实例状态，首次启动时为 {@code null}
      */
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // Set the View for this Activity object's UI.
         setContentView(R.layout.title_editor);
-
-        // Get the Intent that activated this Activity, and from it get the URI of the note whose
-        // title we need to edit.
         mUri = getIntent().getData();
-
-        /*
-         * Using the URI passed in with the triggering Intent, gets the note.
-         *
-         * Note: This is being done on the UI thread. It will block the thread until the query
-         * completes. In a sample app, going against a simple provider based on a local database,
-         * the block will be momentary, but in a real app you should use
-         * android.content.AsyncQueryHandler or android.os.AsyncTask.
-         */
-
-        mCursor = managedQuery(
-            mUri,        // The URI for the note that is to be retrieved.
-            PROJECTION,  // The columns to retrieve
-            null,        // No selection criteria are used, so no where columns are needed.
-            null,        // No where columns are used, so no where values are needed.
-            null         // No sort order is needed.
-        );
-
-        // Gets the View ID for the EditText box
+        mCursor = queryTitleCursor();
         mText = (EditText) this.findViewById(R.id.title);
     }
 
     /**
-     * This method is called when the Activity is about to come to the foreground. This happens
-     * when the Activity comes to the top of the task stack, OR when it is first starting.
-     *
-     * Displays the current title for the selected note.
+     * 页面回到前台时重新查询并回显当前笔记标题，保证多端或返回栈切换后的数据最新。
      */
     @Override
     protected void onResume() {
         super.onResume();
 
-        // Verifies that the query made in onCreate() actually worked. If it worked, then the
-        // Cursor object is not null. If it is *empty*, then mCursor.getCount() == 0.
-        if (mCursor != null) {
-
-            // The Cursor was just retrieved, so its index is set to one record *before* the first
-            // record retrieved. This moves it to the first record.
-            mCursor.moveToFirst();
-
-            // Displays the current title text in the EditText object.
-            mText.setText(mCursor.getString(COLUMN_INDEX_TITLE));
+        if (reloadTitleCursor() && mCursor.moveToFirst()) {
+            String title = mCursor.getString(COLUMN_INDEX_TITLE);
+            mText.setText(title);
+            if (title != null) {
+                mText.setSelection(title.length());
+            }
         }
     }
 
     /**
-     * This method is called when the Activity loses focus.
-     *
-     * For Activity objects that edit information, onPause() may be the one place where changes are
-     * saved. The Android application model is predicated on the idea that "save" and "exit" aren't
-     * required actions. When users navigate away from an Activity, they shouldn't have to go back
-     * to it to complete their work. The act of going away should save everything and leave the
-     * Activity in a state where Android can destroy it if necessary.
-     *
-     * Updates the note with the text currently in the text box.
+     * 页面失去焦点或确认退出时将输入框中的最新标题与修改时间提交至 ContentProvider。
      */
     @Override
     protected void onPause() {
         super.onPause();
 
-        // Verifies that the query made in onCreate() actually worked. If it worked, then the
-        // Cursor object is not null. If it is *empty*, then mCursor.getCount() == 0.
-
-        if (mCursor != null) {
-
-            // Creates a values map for updating the provider.
+        if (mCursor != null && mUri != null) {
             ContentValues values = new ContentValues();
-
-            // In the values map, sets the title to the current contents of the edit box.
             values.put(NotePad.Notes.COLUMN_NAME_TITLE, mText.getText().toString());
             values.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, System.currentTimeMillis());
 
-            /*
-             * Updates the provider with the note's new title.
-             *
-             * Note: This is being done on the UI thread. It will block the thread until the
-             * update completes. In a sample app, going against a simple provider based on a
-             * local database, the block will be momentary, but in a real app you should use
-             * android.content.AsyncQueryHandler or android.os.AsyncTask.
-             */
             getContentResolver().update(
-                mUri,    // The URI for the note to update.
-                values,  // The values map containing the columns to update and the values to use.
-                null,    // No selection criteria is used, so no "where" columns are needed.
-                null     // No "where" columns are used, so no "where" values are needed.
+                    mUri,
+                    values,
+                    null,
+                    null
             );
-
         }
     }
 
+    /**
+     * Activity 销毁时主动关闭游标，替代已弃用的 {@code managedQuery} 生命周期托管。
+     */
+    @Override
+    protected void onDestroy() {
+        if (mCursor != null) {
+            mCursor.close();
+            mCursor = null;
+        }
+        super.onDestroy();
+    }
+
+    /**
+     * 点击“确定”按钮时关闭弹窗，实际持久化由 {@link #onPause()} 统一完成。
+     *
+     * @param v 被点击的按钮视图
+     */
     public void onClickOk(View v) {
         finish();
+    }
+
+    /**
+     * 通过 ContentResolver 安全查询目标笔记标题游标。
+     *
+     * @return 查询得到的游标；当 {@link #mUri} 为空时返回 {@code null}
+     */
+    private Cursor queryTitleCursor() {
+        if (mUri == null) {
+            return null;
+        }
+        return getContentResolver().query(
+                mUri,
+                PROJECTION,
+                null,
+                null,
+                null
+        );
+    }
+
+    /**
+     * 关闭旧游标并重新查询最新数据，替代已弃用的 {@code Cursor.requery()}。
+     *
+     * @return 当游标有效且非空时返回 {@code true}，否则返回 {@code false}
+     */
+    private boolean reloadTitleCursor() {
+        if (mCursor == null || mUri == null) {
+            return false;
+        }
+        mCursor.close();
+        mCursor = queryTitleCursor();
+        return mCursor != null;
     }
 }
