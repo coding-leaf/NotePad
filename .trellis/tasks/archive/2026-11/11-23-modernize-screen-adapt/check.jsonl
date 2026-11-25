@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Verify Gradle offline build, Lint, and connectedDebugAndroidTest quality gates"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Verify zero external dependencies, clean naming, and non-destructive code quality"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Verify file placement and naming conventions across Java and res directories"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Verify safe Cursor lifecycle handling and defensive null/inset checks"}
+{"file": ".trellis/tasks/11-23-modernize-screen-adapt/research/codebase-audit.md", "reason": "Cross-check all identified screen adaptation gaps and 21 Java files against final diff"}

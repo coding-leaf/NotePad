@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Core NotePad architecture baseline, Pure Platform SDK rule, and build/test gates"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Package layout, naming conventions, and resource organization rules"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Forbidden/required patterns, zero-dependency constraint, and code review checklist"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Null cursor, Activity lifecycle, and defensive error handling patterns"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "KISS helper extraction discipline before creating UiInsetsHelper"}
+{"file": ".trellis/tasks/11-23-modernize-screen-adapt/research/codebase-audit.md", "reason": "Verified local SDK 37.0, emulator API 36, 21-file inventory, and screen adaptation gaps"}
