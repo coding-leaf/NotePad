@@ -6,7 +6,7 @@
 
 ## Overview
 
-The NotePad repository is an intentional reference implementation of pure Android Platform SDK patterns (API levels 11–23). Code written in this repository must maintain this clean, dependency-free architecture without introducing third-party abstractions or accidental regressions.
+The NotePad repository is an intentional reference implementation of pure Android Platform SDK patterns (`minSdk 23`, `targetSdk 36`, `compileSdk 37`). Code written in this repository must maintain this clean, dependency-free architecture without introducing third-party abstractions or accidental regressions.
 
 ---
 
@@ -89,6 +89,23 @@ Android IME soft keyboards attach raw `android.text.style.UnderlineSpan` flagged
   - `InputConnection.endBatchEdit()` -> `TextView.finishBatchEdit()` dispatches `onSelectionChanged()` *after* `TextWatcher.afterTextChanged()` has already completed. Track the post-edit collapsed cursor index (`mExpectedCursorAfterEdit`) so `onSelectionChanged()` only clears `mPendingTypingStyles` / `mDisabledTypingStyles` on genuine cursor jumps or non-collapsed range selections.
   - Because `Spanned.SPAN_EXCLUSIVE_INCLUSIVE` (`SPAN_POINT_POINT`) collapses to zero length `[end, end)` when an IME `setComposingText()` replaces `[pos, pos+1)` via `Editable.replace()`, snapshot active inline `Rich*Span` types in `beforeTextChanged()` on replacement (`count > 0 && after > 0`) and restore them in `afterTextChanged()`.
 - In `NoteEditor`, track `mOriginalTags` and `mOriginalStyleSpans` alongside `mOriginalContent` so tag-only or style-only edits are persisted on `onPause()` and rolled back cleanly on `revertNote()`.
+
+### 2.9 Modern Screen Adaptation, Edge-to-Edge (`targetSdk 36`) & `UiInsetsHelper`
+On Android 15/16 (`targetSdk >= 35`), Edge-to-Edge is enforced by the system. All Activities and Dialogs must centralize inset, cutout, IME, and responsive sizing logic through `app/src/main/java/com/example/android/notepad/util/UiInsetsHelper.java` (KISS single entry point):
+- **Never accumulate padding across repeated `onApplyWindowInsets` passes**: Always record initial baseline padding/margin once and compute `baseline + inset` on each callback.
+- **System Bars & DisplayCutout**: Consume `WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()` on API 30+ (and `getSystemWindowInset*()` + `DisplayCutout.getSafeInset*()` on API 28–29). Keep `values-v28/styles.xml` with `android:windowLayoutInDisplayCutoutMode="shortEdges"`.
+- **IME Bottom Inset in Editors**: In `NoteEditor` (with `windowSoftInputMode="adjustResize|stateHidden"`), apply `Math.max(systemBars.bottom, ime.bottom)` so Edge-to-Edge never allows the soft keyboard to occlude the cursor or bottom text.
+- **Responsive Dialog Windows**: Always size custom dialogs (`NotebookHubDialog`, `InsightsHeatmapDialog`, `RandomWalkDialog`) via `UiInsetsHelper.applyResponsiveDialogWindow(...)` (`WindowMetrics` on API 30+) with both max width (`dimens.xml`) and safe viewport height caps so landscape/tablets never stretch or clip.
+- **48dp Touch Target Drawable Contract (`StateListDrawable` Gotcha)**: When expanding a button's hit target to `>= 48dp` while preserving compact visual pills, **keep `<selector>` as the XML root element** wrapping `<layer-list>` insets (e.g., `res/drawable/bg_format_toggle_touch.xml`).
+  - **Wrong**: `<inset><selector>...</selector></inset>` → `view.getBackground()` becomes `InsetDrawable`, breaking `instanceof StateListDrawable` checks in `NoteEditorTest`.
+  - **Correct**: `<selector><item ...><layer-list><item android:top="6dp" android:bottom="6dp">...</item></layer-list></item></selector>` → preserves `StateListDrawable` AND `48dp` touch target.
+- **Manifest & Deprecated API Hygiene**:
+  - Every component with `<intent-filter>` must explicitly declare `android:exported` (`targetSdk >= 31`).
+  - Use `View.setBackground()` (not `View.setBackgroundDrawable()`), `getContentResolver().query()` with safe `Cursor` lifecycle management (not `managedQuery()` / `Cursor.requery()`), `dp` (not `dip`), and `@style/AppDialogTheme` (not `Theme.Holo.Dialog`).
+  - Preserve `useLibrary 'android.test.runner'`, `useLibrary 'android.test.base'`, and `useLibrary 'android.test.mock'` in `app/build.gradle` so all JUnit 3 tests compile and run cleanly on `compileSdk 37` / API 36.
+- **Category Drawer & Preset Picker Invariant**:
+  - `NotebookHubDialog` acts as a pure-SDK full-height left collapsible navigation drawer (supports collapse button, scrim tap, horizontal drag-to-dismiss, system back, and long-press safe category deletion that moves active notes to `""` uncategorized).
+  - `CategoryPickerDialog` supplies system preset categories (`R.array.preset_categories`) for note classification inside `NoteEditor` without auto-injecting unused presets into `NotebookHubDialog.getMergedNotebooks()`, preserving `NotePadActivityTest#testCategoryCapsuleBarAndDynamicFiltering`.
 
 ---
 

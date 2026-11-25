@@ -13,10 +13,10 @@ NotePad is an Android reference application structured around the classic **Cont
 - **Gradle Version**: 8.13 (via Gradle Wrapper `gradlew`)
 - **Android Gradle Plugin (AGP)**: 8.13.2 (`com.android.tools.build:gradle:8.13.2`)
 - **JDK Runtime**: Java 21 LTS
-- **Compile SDK**: 23 (Android 6.0 Marshmallow)
-- **Min SDK**: 11 (Android 3.0 Honeycomb)
-- **Target SDK**: 23 (Android 6.0 Marshmallow)
-- **Dependencies**: Pure Android Platform SDK. Zero external dependencies declared in `app/build.gradle` (no AndroidX, no AppCompat, no Jetpack, no third-party libraries).
+- **Compile SDK**: 37 (Android 17 base SDK `android-37.0`)
+- **Min SDK**: 23 (Android 6.0 Marshmallow)
+- **Target SDK**: 36 (Android 16)
+- **Dependencies**: Pure Android Platform SDK. Zero external dependencies declared in `app/build.gradle` (no AndroidX, no AppCompat, no Jetpack, no third-party libraries). JUnit 3 instrumentation compatibility on API 28+ is preserved via `useLibrary 'android.test.runner'`, `useLibrary 'android.test.base'`, and `useLibrary 'android.test.mock'`.
 - **Core Architecture**: Data persistence and URI dispatching managed via `NotePadProvider` (`android.content.ContentProvider`) over an embedded SQLite database (`note_pad.db`), consumed by UI activities extending standard `android.app.Activity` and `android.app.ListActivity`.
 - **Testing Toolchain**: JUnit 3 instrumentation framework (`android.test.InstrumentationTestRunner`, `ProviderTestCase2`, `ActivityInstrumentationTestCase2`).
 
@@ -38,7 +38,7 @@ NotePad is an Android reference application structured around the classic **Cont
 
 Before modifying or adding code in this repository, verify:
 
-1. **Pure Platform SDK Discipline**: Do not add dependencies in `app/build.gradle` (e.g., `androidx.*`, `com.google.*`) unless an explicit project migration is requested. Use platform standard APIs available in API 11–23.
+1. **Pure Platform SDK Discipline**: Do not add dependencies in `app/build.gradle` (e.g., `androidx.*`, `com.google.*`) unless an explicit project migration is requested. Use platform standard APIs available in API 23+ (with `Build.VERSION.SDK_INT` branching via `util/UiInsetsHelper` for API 28/30/35+ screen & Edge-to-Edge APIs).
 2. **Contract-First Data Access**: All table, column, and URI access must use constants defined in `app/src/main/java/com/example/android/notepad/NotePad.java`. Never hardcode raw SQL column strings or URI paths in Activities.
 3. **Projection Mapping**: Any new column in `notes` must be mapped in `NotePadProvider.sNotesProjectionMap` and added to Activity `PROJECTION` arrays with corresponding static index constants.
 4. **Change Notification**: Any database write operation (insert, update, delete) in `NotePadProvider` must invoke `getContext().getContentResolver().notifyChange(uri, null)`.
@@ -63,4 +63,4 @@ Always run the following Gradle checks (on Windows use `.\gradlew.bat`; on Unix 
 
 ---
 
-**Language**: All documentation and code comments must be written in **English**.
+**Language & Comments**: Java source code (`app/src/main/java/**`) uses **Simplified Chinese (简体中文)** Javadoc and inline comments (UTF-8 without BOM), clearly explaining each class responsibility, method behavior, `@param` meaning, and `@return` value. Spec and architecture docs may use English or Chinese consistently.
