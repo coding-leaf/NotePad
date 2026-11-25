@@ -233,3 +233,26 @@ Fixed empty-state viewport scoping, replaced top 3-tab bar with ColorOS-style No
 ### Status
 
 [OK] **Completed**
+
+
+## Session 11: Modernize Screen Adaptation, Collapsible Category Drawer & Preset Picker
+<!-- trellis-session: v=2 fp=a4d7973a645d138a -->
+
+**Date**: 2026-11-25
+**Task**: Modernize Screen Adaptation, Collapsible Category Drawer & Preset Picker
+**Branch**: `main`
+
+### Summary
+
+Completed non-destructive pure-SDK modernization (compileSdk 37 / minSdk 23 / targetSdk 36), Edge-to-Edge WindowInsets & IME adaptation via UiInsetsHelper, adaptive icons, full-repo Chinese Javadocs, collapsible left-sliding category drawer with long-press safe deletion, and NoteEditor preset category picker.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `893cc90` | feat(ui): modernize screen adaptation, category drawer, preset picker, and Chinese docs |
+| `498366c` | docs(spec): update SDK baseline, Edge-to-Edge, and category drawer guidelines |
+
+### Status
+
+[OK] **Completed**

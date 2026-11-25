@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 10
-- **Last Active**: 2026-11-16
+- **Total Sessions**: 11
+- **Last Active**: 2026-11-25
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~235 | Active |
+| `journal-1.md` | ~258 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 11 | 2026-11-25 | Modernize Screen Adaptation, Collapsible Category Drawer & Preset Picker | `893cc90`, `498366c` | `main` |
 | 10 | 2026-11-16 | 修复编辑器快捷栏按钮常亮与行模式状态同步 | `b2b2979` | `main` |
 | 9 | 2026-11-16 | 修复多格式叠加换行丢失与强制句首大写问题 | `4a41d16` | `main` |
 | 8 | 2026-11-16 | 独立多标签、无符号WYSIWYG富文本与快捷栏优化 | `604b295`, `3b42495` | `main` |
