@@ -256,3 +256,25 @@ Completed non-destructive pure-SDK modernization (compileSdk 37 / minSdk 23 / ta
 ### Status
 
 [OK] **Completed**
+
+
+## Session 12: 侧边栏分类显示、卡片美化与OPPO便签风格编辑器重构
+<!-- trellis-session: v=2 fp=7d00e08319388a80 -->
+
+**Date**: 2026-11-26
+**Task**: 侧边栏分类显示、卡片美化与OPPO便签风格编辑器重构
+**Branch**: `main`
+
+### Summary
+
+修复侧边栏默认5分类显示与删除防复活；补齐按卡片配色分组头与排序选中态；重构6色纸感卡片与可视化色卡选择器；按OPPO便签规范重构编辑器浅色顶栏（含50步撤销/重做）、光标正上方锚定[/]斜杠菜单、底部严格三态互斥二级面板及H3/注释/对齐与信纸底纹，并统一全App浅色纸墨视觉与热力图圆角。通过Lint(0错)与66/66模拟器测试。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `064307c` | feat(ui): redesign sidebar, 6-theme paper cards, and OPPO-style editor menus |
+
+### Status
+
+[OK] **Completed**
