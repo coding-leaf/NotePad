@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 卡片第 6 色（雾霭紫）与可视化色卡选择器文案 -->
+    <string name="color_lavender">雾霭紫</string>
+    <string name="color_picker_title">选择卡片配色</string>
+    <string name="color_picker_subtitle">点击色卡切换柔和纸感主题</string>
+    <string name="color_picker_selected_desc">已选中</string>
+    <string name="color_section_header_format">● %1$s</string>
+
+    <!-- 侧边栏新建分类入口与提示文案 -->
+    <string name="notebook_hub_add_action">+ 新建</string>
+    <string name="notebook_hub_add_title">新建分类</string>
+    <string name="notebook_hub_add_hint">输入新分类名称</string>
+    <string name="notebook_hub_add_confirm">创建</string>
+    <string name="notebook_hub_add_exists_toast">分类“%1$s”已存在</string>
+    <string name="notebook_hub_add_created_toast">已新建分类“%1$s”</string>
+</resources>

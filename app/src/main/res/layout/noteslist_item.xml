@@ -4,9 +4,9 @@
      Licensed under the Apache License, Version 2.0 (the "License");
      you may not use this file except in compliance with the License.
      You may obtain a copy of the License at
-  
+
           http://www.apache.org/licenses/LICENSE-2.0
-  
+
      Unless required by applicable law or agreed to in writing, software
      distributed under the License is distributed on an "AS IS" BASIS,
      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
@@ -17,100 +17,98 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:descendantFocusability="blocksDescendants">
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:descendantFocusability="blocksDescendants"
+    android:orientation="vertical">
 
-    <!-- Section / Month group header (e.g. 📌 置顶笔记 or 2026年11月) -->
+    <!-- 分组标题头（置顶笔记 / 年月分组 / 卡片配色分组） -->
     <TextView
         android:id="@+id/text_month_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingLeft="@dimen/list_card_horizontal_margin"
-        android:paddingRight="@dimen/list_card_horizontal_margin"
-        android:paddingTop="12dp"
-        android:paddingBottom="4dp"
-        android:textColor="#5A6A85"
-        android:textSize="14sp"
+        android:paddingStart="@dimen/list_card_horizontal_margin"
+        android:paddingTop="14dp"
+        android:paddingEnd="@dimen/list_card_horizontal_margin"
+        android:paddingBottom="5dp"
+        android:textColor="@color/card_header_text"
+        android:textSize="13sp"
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- Card container -->
+    <!-- 现代纸感笔记卡片容器（外层无 padding，确保左侧 4dp 强调色条通高并随 12dp 圆角裁剪） -->
     <LinearLayout
         android:id="@+id/card_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="@dimen/list_card_horizontal_margin"
-        android:layout_marginRight="@dimen/list_card_horizontal_margin"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp"
-        android:background="@drawable/bg_note_card"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="14dp">
+        android:layout_marginStart="@dimen/list_card_horizontal_margin"
+        android:layout_marginTop="5dp"
+        android:layout_marginEnd="@dimen/list_card_horizontal_margin"
+        android:layout_marginBottom="5dp"
+        android:background="@drawable/card_default_bg"
+        android:elevation="1.5dp"
+        android:orientation="horizontal">
 
-        <!-- Selection checkbox indicator for multi-select batch mode -->
+        <!-- 左侧 4dp 主题强调色条 -->
+        <View
+            android:id="@+id/card_accent_bar"
+            android:layout_width="4dp"
+            android:layout_height="match_parent"
+            android:background="@color/card_accent_white" />
+
+        <!-- 批量多选模式左侧勾选图标 -->
         <ImageView
             android:id="@+id/item_select_indicator"
             android:layout_width="22dp"
             android:layout_height="22dp"
-            android:layout_marginRight="10dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="12dp"
             android:clickable="false"
+            android:contentDescription="@null"
             android:focusable="false"
             android:focusableInTouchMode="false"
-            android:contentDescription="@null"
             android:src="@drawable/ic_checkbox_unchecked"
             android:visibility="gone" />
 
-        <!-- Left: main content column -->
+        <!-- 主文本与元信息列（单层 weight 避免嵌套测量开销） -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingStart="13dp"
+            android:paddingTop="13dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="13dp">
 
-            <!-- Title row: icon + title -->
-            <LinearLayout
+            <!-- 标题行（去除固定大蓝文档图标，增大阅读视野） -->
+            <TextView
+                android:id="@android:id/text1"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/card_title_text"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
-                <ImageView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_marginRight="10dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_note_doc" />
-
-                <TextView
-                    android:id="@android:id/text1"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:singleLine="true"
-                    android:textColor="#1D2129"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Middle row: content summary -->
+            <!-- 2 行柔和正文摘要 -->
             <TextView
                 android:id="@+id/text_content"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:ellipsize="end"
-                android:lineSpacingExtra="2dp"
+                android:lineSpacingExtra="3dp"
                 android:maxLines="2"
-                android:textColor="#6E7681"
-                android:textSize="13sp" />
+                android:textColor="@color/card_summary_text"
+                android:textSize="13.5sp" />
 
-            <!-- Bottom row: timestamp + category badge + todo progress badge -->
+            <!-- 底部元信息行：时间 + 协调分类/状态/待办徽章 -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="9dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
@@ -118,21 +116,21 @@
                     android:id="@+id/text_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="#86909C"
+                    android:textColor="@color/card_meta_text"
                     android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/text_category_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
+                    android:layout_marginStart="8dp"
                     android:background="@drawable/bg_category_chip"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
+                    android:paddingStart="8dp"
                     android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
                     android:singleLine="true"
-                    android:textColor="#2563EB"
+                    android:textColor="@color/primary"
                     android:textSize="11sp"
                     android:visibility="gone" />
 
@@ -140,14 +138,14 @@
                     android:id="@+id/text_status_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
+                    android:layout_marginStart="8dp"
                     android:background="@drawable/bg_category_chip"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
+                    android:paddingStart="8dp"
                     android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
                     android:singleLine="true"
-                    android:textColor="#64748B"
+                    android:textColor="@color/text_muted"
                     android:textSize="11sp"
                     android:visibility="gone" />
 
@@ -155,10 +153,10 @@
                     android:id="@+id/text_todo_badge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
-                    android:paddingLeft="8dp"
-                    android:paddingRight="8dp"
+                    android:layout_marginStart="8dp"
+                    android:paddingStart="8dp"
                     android:paddingTop="2dp"
+                    android:paddingEnd="8dp"
                     android:paddingBottom="2dp"
                     android:singleLine="true"
                     android:textSize="11sp"
@@ -167,19 +165,19 @@
 
             </LinearLayout>
 
-            <!-- Structured #tags badge row -->
+            <!-- 结构化 #标签 协调徽章行（保持不可聚焦契约） -->
             <TextView
                 android:id="@+id/text_tags_badge"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="5dp"
+                android:layout_marginTop="6dp"
                 android:background="@drawable/bg_category_chip"
                 android:ellipsize="end"
                 android:focusable="false"
                 android:focusableInTouchMode="false"
-                android:paddingLeft="8dp"
-                android:paddingRight="8dp"
+                android:paddingStart="8dp"
                 android:paddingTop="2dp"
+                android:paddingEnd="8dp"
                 android:paddingBottom="2dp"
                 android:singleLine="true"
                 android:textColor="@color/text_teal"
@@ -188,12 +186,14 @@
 
         </LinearLayout>
 
-        <!-- Right: high-frequency Pin action button (48dp touch target) -->
+        <!-- 右侧轻量化高频置顶按钮（严格保持 >= 48dp 触控区与 focusable=false） -->
         <ImageButton
             android:id="@+id/btn_item_pin"
             android:layout_width="@dimen/touch_target_min"
             android:layout_height="@dimen/touch_target_min"
-            android:layout_marginLeft="4dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="6dp"
             android:background="@drawable/bg_icon_button"
             android:contentDescription="@string/action_pin"
             android:focusable="false"

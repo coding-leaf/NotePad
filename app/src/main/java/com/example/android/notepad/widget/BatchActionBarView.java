@@ -113,12 +113,12 @@ public class BatchActionBarView extends LinearLayout {
         int padV = UiInsetsHelper.dpToPx(context, 4f);
         setPadding(padH, padV, padH, padV);
 
-        // 深色半透明胶囊背景与微弱高光描边
+        // 深墨色悬浮工具条背景与极细高光描边
         GradientDrawable capsuleBg = new GradientDrawable();
         capsuleBg.setShape(GradientDrawable.RECTANGLE);
-        capsuleBg.setCornerRadius(UiInsetsHelper.dpToPx(context, 28f));
-        capsuleBg.setColor(0xEE0F172A);
-        capsuleBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(context, 1f)), 0x33FFFFFF);
+        capsuleBg.setCornerRadius(UiInsetsHelper.dpToPx(context, 12f));
+        capsuleBg.setColor(0xF51F1F23);
+        capsuleBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(context, 1f)), 0x22FFFFFF);
         setBackground(capsuleBg);
 
         // 已选数量展示文本
@@ -131,8 +131,8 @@ public class BatchActionBarView extends LinearLayout {
         mCountText.setLayoutParams(countLp);
         addView(mCountText);
 
-        // 批量操作按钮组
-        mBtnSelectAll = createActionButton(context, context.getString(R.string.batch_select_all), 0xFF93C5FD);
+        // 批量操作按钮组（去宝蓝，改用暖浅金与纸墨中性色）
+        mBtnSelectAll = createActionButton(context, context.getString(R.string.batch_select_all), 0xFFFFF4D9);
         mBtnSelectAll.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -143,7 +143,7 @@ public class BatchActionBarView extends LinearLayout {
         });
         addView(mBtnSelectAll);
 
-        mBtnArchive = createActionButton(context, context.getString(R.string.batch_action_archive), 0xFFE2E8F0);
+        mBtnArchive = createActionButton(context, context.getString(R.string.batch_action_archive), 0xFFE5E7EB);
         mBtnArchive.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -154,7 +154,7 @@ public class BatchActionBarView extends LinearLayout {
         });
         addView(mBtnArchive);
 
-        mBtnColor = createActionButton(context, context.getString(R.string.batch_action_color), 0xFFE2E8F0);
+        mBtnColor = createActionButton(context, context.getString(R.string.batch_action_color), 0xFFE5E7EB);
         mBtnColor.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -177,7 +177,7 @@ public class BatchActionBarView extends LinearLayout {
         addView(mBtnDelete);
 
         // 关闭按钮
-        mBtnClose = createActionButton(context, context.getString(R.string.batch_action_close), 0xFF94A3B8);
+        mBtnClose = createActionButton(context, context.getString(R.string.batch_action_close), 0xFF9CA3AF);
         mBtnClose.setTextSize(15);
         mBtnClose.setMinWidth(UiInsetsHelper.dpToPx(context, 44f));
         mBtnClose.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));

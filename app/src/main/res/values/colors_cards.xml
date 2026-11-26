@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 现代纸感卡片排版与默认外观色（OPPO 极简纸墨风） -->
+    <color name="card_white_fill">#FFFFFF</color>
+    <color name="card_white_stroke">#ECEEF2</color>
+    <color name="card_accent_white">#D6DAE2</color>
+    <color name="card_title_text">#1A1A1A</color>
+    <color name="card_summary_text">#666B75</color>
+    <color name="card_meta_text">#999EA8</color>
+    <color name="card_header_text">#666B75</color>
+</resources>

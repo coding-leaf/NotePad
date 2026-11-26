@@ -87,26 +87,27 @@ public final class InsightsHeatmapDialog {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
 
-        // 外层圆角卡片容器
+        // 外层利落纸墨圆角卡片容器（12dp 圆角）
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable rootBg = new GradientDrawable();
         rootBg.setShape(GradientDrawable.RECTANGLE);
-        rootBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 18f));
-        rootBg.setColor(0xFFF8FAFC);
+        rootBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 12f));
+        rootBg.setColor(0xFFF7F7F8);
+        rootBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFECEEF2);
         root.setBackground(rootBg);
         int pad = UiInsetsHelper.dpToPx(activity, 16f);
         root.setPadding(pad, UiInsetsHelper.dpToPx(activity, 12f), pad, pad);
 
-        // 1. 顶部标题栏与关闭按钮（保证 48dp 触控热区）
+        // 1. 顶部标题栏与紧凑圆角关闭按钮（去 Emoji，保证 48dp 触控热区 + 32dp 视觉按钮）
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
         headerRow.setPadding(0, 0, 0, UiInsetsHelper.dpToPx(activity, 8f));
 
         TextView titleView = new TextView(activity);
-        titleView.setText(R.string.insights_dialog_title);
-        titleView.setTextColor(0xFF0F172A);
+        titleView.setText(stripLeadingEmoji(activity.getString(R.string.insights_dialog_title)));
+        titleView.setTextColor(0xFF1A1A1A);
         titleView.setTextSize(17);
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         headerRow.addView(titleView, new LinearLayout.LayoutParams(
@@ -115,14 +116,15 @@ public final class InsightsHeatmapDialog {
         TextView btnClose = new TextView(activity);
         btnClose.setText(R.string.batch_action_close);
         btnClose.setContentDescription(activity.getString(R.string.insights_close));
-        btnClose.setTextColor(0xFF475569);
-        btnClose.setTextSize(16);
+        btnClose.setTextColor(0xFF1A1A1A);
+        btnClose.setTextSize(15);
         btnClose.setGravity(Gravity.CENTER);
         int closeTouchSize = UiInsetsHelper.dpToPx(activity, 48f);
         int closeInset = UiInsetsHelper.dpToPx(activity, 8f);
         GradientDrawable closeBg = new GradientDrawable();
-        closeBg.setShape(GradientDrawable.OVAL);
-        closeBg.setColor(0xFFE2E8F0);
+        closeBg.setShape(GradientDrawable.RECTANGLE);
+        closeBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 8f));
+        closeBg.setColor(0xFFF2F3F5);
         btnClose.setBackground(new InsetDrawable(closeBg, closeInset));
         btnClose.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -139,15 +141,15 @@ public final class InsightsHeatmapDialog {
         LinearLayout scrollBody = new LinearLayout(activity);
         scrollBody.setOrientation(LinearLayout.VERTICAL);
 
-        // 四项核心知识统计指标卡片
+        // 四项核心知识统计指标卡片（利落 8dp 圆角 + 1dp #ECEEF2 细描边）
         LinearLayout metricsCard = new LinearLayout(activity);
         metricsCard.setOrientation(LinearLayout.HORIZONTAL);
         metricsCard.setBaselineAligned(false);
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 14f));
+        cardBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 8f));
         cardBg.setColor(0xFFFFFFFF);
-        cardBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFE2E8F0);
+        cardBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFECEEF2);
         metricsCard.setBackground(cardBg);
         int mPad = UiInsetsHelper.dpToPx(activity, 12f);
         metricsCard.setPadding(mPad / 2, mPad, mPad / 2, mPad);
@@ -155,33 +157,33 @@ public final class InsightsHeatmapDialog {
         metricsCard.addView(createMetricItem(activity,
                 String.valueOf(stats.totalNotes),
                 activity.getString(R.string.insights_notes_count),
-                0xFF0F172A));
+                0xFF1A1A1A));
         metricsCard.addView(createMetricItem(activity,
                 String.valueOf(stats.totalChars),
                 activity.getString(R.string.insights_char_count),
-                0xFF0F172A));
+                0xFF1A1A1A));
         metricsCard.addView(createMetricItem(activity,
                 activity.getString(R.string.insights_streak_value_format, stats.currentStreak),
                 activity.getString(R.string.insights_streak_days),
-                0xFF2563EB));
+                0xFF1A1A1A));
         metricsCard.addView(createMetricItem(activity,
                 activity.getString(R.string.insights_todo_rate_format, stats.todoRate),
                 activity.getString(R.string.insights_todo_rate),
-                0xFF16A34A));
+                0xFF15803D));
 
         LinearLayout.LayoutParams metricsLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        metricsLp.bottomMargin = UiInsetsHelper.dpToPx(activity, 12f);
+        metricsLp.bottomMargin = UiInsetsHelper.dpToPx(activity, 10f);
         scrollBody.addView(metricsCard, metricsLp);
 
-        // 热力图卡片容器
+        // 热力图卡片容器（利落 8dp 圆角 + 1dp #ECEEF2 细描边）
         LinearLayout heatmapCard = new LinearLayout(activity);
         heatmapCard.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable hmBg = new GradientDrawable();
         hmBg.setShape(GradientDrawable.RECTANGLE);
-        hmBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 14f));
+        hmBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 8f));
         hmBg.setColor(0xFFFFFFFF);
-        hmBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFE2E8F0);
+        hmBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFECEEF2);
         heatmapCard.setBackground(hmBg);
         int hmPad = UiInsetsHelper.dpToPx(activity, 10f);
         heatmapCard.setPadding(hmPad, hmPad, hmPad, hmPad);
@@ -204,14 +206,25 @@ public final class InsightsHeatmapDialog {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1.0f));
 
-        // 3. 底部选中日期提示与筛选动作按钮（固定于底部不随内容滚出）
+        // 3. 底部选中日期详情与筛选操作卡片（8dp 圆角白卡 + 深墨按钮）
         LinearLayout actionRow = new LinearLayout(activity);
         actionRow.setOrientation(LinearLayout.HORIZONTAL);
         actionRow.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable actionRowBg = new GradientDrawable();
+        actionRowBg.setShape(GradientDrawable.RECTANGLE);
+        actionRowBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 8f));
+        actionRowBg.setColor(0xFFFFFFFF);
+        actionRowBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFECEEF2);
+        actionRow.setBackground(actionRowBg);
+        int actionPadH = UiInsetsHelper.dpToPx(activity, 12f);
+        int actionPadV = UiInsetsHelper.dpToPx(activity, 4f);
+        actionRow.setPadding(actionPadH, actionPadV, actionPadH, actionPadV);
 
         final TextView statusText = new TextView(activity);
         statusText.setTextSize(12);
-        statusText.setTextColor(0xFF64748B);
+        statusText.setTextColor(0xFF666B75);
+        statusText.setPadding(0, UiInsetsHelper.dpToPx(activity, 8f),
+                UiInsetsHelper.dpToPx(activity, 8f), UiInsetsHelper.dpToPx(activity, 8f));
         actionRow.addView(statusText, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f));
 
@@ -221,12 +234,12 @@ public final class InsightsHeatmapDialog {
         btnAction.setMinHeight(UiInsetsHelper.dpToPx(activity, 48f));
         btnAction.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         int btnPadH = UiInsetsHelper.dpToPx(activity, 14f);
-        int btnInsetV = UiInsetsHelper.dpToPx(activity, 6f);
+        int btnInsetV = UiInsetsHelper.dpToPx(activity, 7f);
         btnAction.setPadding(btnPadH, btnInsetV, btnPadH, btnInsetV);
         GradientDrawable actionBg = new GradientDrawable();
         actionBg.setShape(GradientDrawable.RECTANGLE);
-        actionBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 12f));
-        actionBg.setColor(0xFF2563EB);
+        actionBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 8f));
+        actionBg.setColor(0xFF1F1F23);
         btnAction.setBackground(new InsetDrawable(actionBg, 0, btnInsetV, 0, btnInsetV));
         btnAction.setTextColor(Color.WHITE);
         btnAction.setVisibility(View.GONE);
@@ -255,7 +268,8 @@ public final class InsightsHeatmapDialog {
         if (selectedDateKey[0] != null) {
             statusText.setText(activity.getString(R.string.insights_selected_day_format,
                     selectedDateKey[0], selectedCount[0]));
-            statusText.setTextColor(0xFF2563EB);
+            statusText.setTextColor(0xFF1A1A1A);
+            statusText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
             btnAction.setText(R.string.insights_clear_this_day);
             btnAction.setVisibility(View.VISIBLE);
         } else {
@@ -272,7 +286,8 @@ public final class InsightsHeatmapDialog {
                 selectedCount[0] = count;
                 statusText.setText(activity.getString(R.string.insights_selected_day_format,
                         dateKey, count));
-                statusText.setTextColor(0xFF2563EB);
+                statusText.setTextColor(0xFF1A1A1A);
+                statusText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
                 btnAction.setText(R.string.insights_filter_this_day);
                 btnAction.setVisibility(View.VISIBLE);
             }
@@ -284,7 +299,8 @@ public final class InsightsHeatmapDialog {
                 selectedDateKey[0] = null;
                 selectedCount[0] = 0;
                 statusText.setText(R.string.insights_selected_day_hint);
-                statusText.setTextColor(0xFF64748B);
+                statusText.setTextColor(0xFF666B75);
+                statusText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
                 if (activeDayStartMs > 0) {
                     btnAction.setText(R.string.insights_clear_this_day);
                     btnAction.setVisibility(View.VISIBLE);
@@ -341,10 +357,32 @@ public final class InsightsHeatmapDialog {
 
         TextView tvLbl = new TextView(context);
         tvLbl.setText(label);
-        tvLbl.setTextColor(0xFF64748B);
+        tvLbl.setTextColor(0xFF666B75);
         tvLbl.setTextSize(11);
         item.addView(tvLbl);
 
         return item;
+    }
+
+    /**
+     * 去除字符串资源开头的系统 Emoji 与空白前缀，保持极简纸墨排版。
+     *
+     * @param raw 原始标题文案
+     * @return 去除前导 Emoji 后的纯文本标题
+     */
+    private static String stripLeadingEmoji(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        int idx = 0;
+        while (idx < trimmed.length()) {
+            int cp = trimmed.codePointAt(idx);
+            if (Character.isLetterOrDigit(cp)) {
+                break;
+            }
+            idx += Character.charCount(cp);
+        }
+        return (idx < trimmed.length()) ? trimmed.substring(idx).trim() : trimmed;
     }
 }

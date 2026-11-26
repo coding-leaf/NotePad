@@ -32,11 +32,13 @@ import android.widget.ListView;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 
+import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.widget.NotebookHubDialog;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.List;
 
 /**
  * Verifies NotesList launcher activity and organizer workflow UI behaviors:
@@ -1031,6 +1033,182 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         Cursor searchCursor = (Cursor) activity.getListAdapter().getItem(0);
         assertEquals("NoteExactTag",
                 searchCursor.getString(searchCursor.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+    }
+
+    /**
+     * 校验侧边栏默认展示全部 5 个内置分类、长按删除内置分类后不会自动复活、
+     * 重新创建同名分类或归入活跃笔记后可恢复，同时保持顶部胶囊栏数据源精简。
+     */
+    public void testDrawerDefaultPresetNotebooksDeleteAndRecreate() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        // 1. 空库状态下，侧边栏默认展示全部 5 个内置预设分类且顺序稳定
+        List<String> initialDrawer = NotebookHubDialog.getDrawerNotebooks(activity, resolver);
+        String[] expectedPresets = activity.getResources().getStringArray(R.array.preset_categories);
+        assertEquals(5, expectedPresets.length);
+        assertEquals(5, initialDrawer.size());
+        for (int i = 0; i < expectedPresets.length; i++) {
+            assertEquals(expectedPresets[i], initialDrawer.get(i));
+        }
+
+        // 首页顶部横向筛选栏数据源保持精简，不注入未使用的内置预设
+        assertEquals(0, NotebookHubDialog.getMergedNotebooks(activity, resolver).size());
+
+        // 2. 向预设分类“工作”插入活跃笔记，删除分类后其不再复活且笔记被转为未分类
+        final String targetPreset = expectedPresets[0];
+        ContentValues v = new ContentValues();
+        v.put(NotePad.Notes.COLUMN_NAME_TITLE, "PresetWorkNote");
+        v.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        v.put(NotePad.Notes.COLUMN_NAME_CATEGORY, targetPreset);
+        Uri inserted = resolver.insert(NotePad.Notes.CONTENT_URI, v);
+        assertNotNull(inserted);
+
+        NotebookHubDialog.deleteNotebookEverywhere(activity, resolver, targetPreset);
+
+        List<String> afterDeleteDrawer = NotebookHubDialog.getDrawerNotebooks(activity, resolver);
+        assertEquals(4, afterDeleteDrawer.size());
+        assertFalse("已删除的内置分类不应在侧边栏复活", afterDeleteDrawer.contains(targetPreset));
+        assertTrue("已删除的内置分类应记录在隐藏集合中",
+                NotebookHubDialog.getHiddenPresetNotebooks(activity).contains(targetPreset));
+
+        Cursor noteCursor = resolver.query(inserted,
+                new String[] { NotePad.Notes.COLUMN_NAME_CATEGORY }, null, null, null);
+        assertNotNull(noteCursor);
+        try {
+            assertTrue(noteCursor.moveToFirst());
+            assertEquals("", noteCursor.getString(0));
+        } finally {
+            noteCursor.close();
+        }
+
+        // 3. 重新创建同名预设分类后应自动取消隐藏并恢复至预设顺序首位
+        assertTrue(NotebookHubDialog.saveCustomNotebook(activity, targetPreset));
+        assertFalse("重建同名预设后应移出隐藏列表",
+                NotebookHubDialog.getHiddenPresetNotebooks(activity).contains(targetPreset));
+        List<String> afterRecreateDrawer = NotebookHubDialog.getDrawerNotebooks(activity, resolver);
+        assertEquals(5, afterRecreateDrawer.size());
+        assertEquals(targetPreset, afterRecreateDrawer.get(0));
+    }
+
+    /**
+     * 校验 6 色卡片主题体系、排序子菜单单选勾选同步，以及“按卡片配色”排序时在非置顶区渲染颜色分组头。
+     */
+    public void testSortByColorHeadersAndCheckedSortMenu() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        // 验证 6 套主题与雾霭紫常量
+        assertEquals(6, CardColorHelper.getAllThemes().size());
+        assertEquals(NotePad.Notes.COLOR_MIST_LAVENDER,
+                CardColorHelper.normalizeColor(NotePad.Notes.COLOR_MIST_LAVENDER));
+        assertEquals(R.string.color_lavender,
+                CardColorHelper.getLabelResId(NotePad.Notes.COLOR_MIST_LAVENDER));
+
+        long now = System.currentTimeMillis();
+        ContentValues vGreen1 = new ContentValues();
+        vGreen1.put(NotePad.Notes.COLUMN_NAME_TITLE, "GreenNew");
+        vGreen1.put(NotePad.Notes.COLUMN_NAME_NOTE, "Green body 1");
+        vGreen1.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_EYE_GREEN);
+        vGreen1.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 1000L);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vGreen1);
+
+        ContentValues vGreen2 = new ContentValues();
+        vGreen2.put(NotePad.Notes.COLUMN_NAME_TITLE, "GreenOld");
+        vGreen2.put(NotePad.Notes.COLUMN_NAME_NOTE, "Green body 2");
+        vGreen2.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_EYE_GREEN);
+        vGreen2.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 5000L);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vGreen2);
+
+        ContentValues vLavender = new ContentValues();
+        vLavender.put(NotePad.Notes.COLUMN_NAME_TITLE, "LavenderNote");
+        vLavender.put(NotePad.Notes.COLUMN_NAME_NOTE, "Lavender body");
+        vLavender.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_MIST_LAVENDER);
+        vLavender.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now - 2000L);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vLavender);
+
+        ContentValues vWhite = new ContentValues();
+        vWhite.put(NotePad.Notes.COLUMN_NAME_TITLE, "WhiteNote");
+        vWhite.put(NotePad.Notes.COLUMN_NAME_NOTE, "White body");
+        vWhite.put(NotePad.Notes.COLUMN_NAME_COLOR, NotePad.Notes.COLOR_DEFAULT_WHITE);
+        vWhite.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, now);
+        resolver.insert(NotePad.Notes.CONTENT_URI, vWhite);
+
+        final PopupMenu popup = new PopupMenu(activity, activity.findViewById(R.id.btn_notebook_hub));
+        activity.getMenuInflater().inflate(R.menu.list_options_menu, popup.getMenu());
+        final Menu menu = popup.getMenu();
+
+        // 默认按修改时间排序，对应菜单项应被勾选
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.onPrepareOptionsMenu(menu);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(menu.findItem(R.id.menu_sort_modified).isChecked());
+
+        // 切换至“按卡片配色”排序并校验菜单单选勾选同步
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.onOptionsItemSelected(createMenuItemWithId(R.id.menu_sort_color));
+                activity.onPrepareOptionsMenu(menu);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertTrue(menu.findItem(R.id.menu_sort_color).isChecked());
+        assertFalse(menu.findItem(R.id.menu_sort_modified).isChecked());
+
+        // 校验颜色顺序：COLOR_EYE_GREEN < COLOR_MIST_LAVENDER < COLOR_DEFAULT_WHITE
+        // 注意：CursorAdapter.getItem(pos) 会移动同一个底层 Cursor 的游标位置，需逐条读取后立即校验
+        assertEquals(4, activity.getListAdapter().getCount());
+        Cursor c0 = (Cursor) activity.getListAdapter().getItem(0);
+        assertEquals("GreenNew", c0.getString(c0.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+        Cursor c1 = (Cursor) activity.getListAdapter().getItem(1);
+        assertEquals("GreenOld", c1.getString(c1.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+        Cursor c2 = (Cursor) activity.getListAdapter().getItem(2);
+        assertEquals("LavenderNote", c2.getString(c2.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+        Cursor c3 = (Cursor) activity.getListAdapter().getItem(3);
+        assertEquals("WhiteNote", c3.getString(c3.getColumnIndex(NotePad.Notes.COLUMN_NAME_TITLE)));
+
+        // 校验分组头与左侧强调色条在对应列表项上正确渲染
+        final ListView listView = activity.getListView();
+        final String expectedGreenHeader = activity.getString(
+                R.string.color_section_header_format, activity.getString(R.string.color_green));
+        final String expectedLavenderHeader = activity.getString(
+                R.string.color_section_header_format, activity.getString(R.string.color_lavender));
+        final String expectedWhiteHeader = activity.getString(
+                R.string.color_section_header_format, activity.getString(R.string.color_white));
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                View row0 = activity.getListAdapter().getView(0, null, listView);
+                View row1 = activity.getListAdapter().getView(1, null, listView);
+                View row2 = activity.getListAdapter().getView(2, null, listView);
+                View row3 = activity.getListAdapter().getView(3, null, listView);
+
+                assertNotNull("card_accent_bar 应存在于卡片布局中",
+                        row0.findViewById(R.id.card_accent_bar));
+
+                TextView h0 = (TextView) row0.findViewById(R.id.text_month_header);
+                TextView h1 = (TextView) row1.findViewById(R.id.text_month_header);
+                TextView h2 = (TextView) row2.findViewById(R.id.text_month_header);
+                TextView h3 = (TextView) row3.findViewById(R.id.text_month_header);
+
+                assertEquals(View.VISIBLE, h0.getVisibility());
+                assertEquals(expectedGreenHeader, h0.getText().toString());
+                assertEquals("同色相邻项不应重复显示分组头", View.GONE, h1.getVisibility());
+                assertEquals(View.VISIBLE, h2.getVisibility());
+                assertEquals(expectedLavenderHeader, h2.getText().toString());
+                assertEquals(View.VISIBLE, h3.getVisibility());
+                assertEquals(expectedWhiteHeader, h3.getText().toString());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
     }
 }
 

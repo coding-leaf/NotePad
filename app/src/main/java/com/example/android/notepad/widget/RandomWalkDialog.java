@@ -28,6 +28,7 @@ import android.net.Uri;
 import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -128,19 +129,34 @@ public final class RandomWalkDialog {
         long diffMs = Math.max(0, now - created);
         long daysAgo = diffMs / (1000L * 60 * 60 * 24);
 
-        // 构建圆角卡片主体
-        LinearLayout cardContainer = new LinearLayout(activity);
-        cardContainer.setOrientation(LinearLayout.VERTICAL);
-        int pad = UiInsetsHelper.dpToPx(activity, 18f);
-        cardContainer.setPadding(pad, pad, pad, pad);
+        // 构建利落圆角纸感卡片外壳（10dp 圆角 + 顶部主题强调色条 + 极细描边）
+        CardColorHelper.CardTheme theme = CardColorHelper.getTheme(color);
+        LinearLayout cardShell = new LinearLayout(activity);
+        cardShell.setOrientation(LinearLayout.VERTICAL);
 
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setShape(GradientDrawable.RECTANGLE);
-        cardBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 16f));
-        cardBg.setColor(CardColorHelper.getFillColor(color));
-        cardBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)),
-                CardColorHelper.getStrokeColor(color));
-        cardContainer.setBackground(cardBg);
+        cardBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 10f));
+        cardBg.setColor(theme.fillColor);
+        cardBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), theme.strokeColor);
+        cardShell.setBackground(cardBg);
+        cardShell.setElevation(UiInsetsHelper.dpToPx(activity, 1.5f));
+        cardShell.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        cardShell.setClipToOutline(true);
+
+        View topAccentStrip = new View(activity);
+        topAccentStrip.setBackgroundColor(theme.accentColor);
+        cardShell.addView(topAccentStrip, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                UiInsetsHelper.dpToPx(activity, 4f)));
+
+        LinearLayout cardContainer = new LinearLayout(activity);
+        cardContainer.setOrientation(LinearLayout.VERTICAL);
+        int pad = UiInsetsHelper.dpToPx(activity, 16f);
+        cardContainer.setPadding(pad, pad, pad, pad);
+        cardShell.addView(cardContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
         // 顶部时间距今标识
         TextView metaView = new TextView(activity);
@@ -150,7 +166,7 @@ public final class RandomWalkDialog {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy.MM.dd", Locale.getDefault());
         metaView.setText(activity.getString(R.string.random_walk_meta_format,
                 daysAgoStr, sdf.format(new Date(created))));
-        metaView.setTextColor(0xFF64748B);
+        metaView.setTextColor(0xFF999EA8);
         metaView.setTextSize(12);
         cardContainer.addView(metaView);
 
@@ -159,22 +175,28 @@ public final class RandomWalkDialog {
         titleView.setText(!TextUtils.isEmpty(title)
                 ? title
                 : activity.getString(R.string.live_folder_name));
-        titleView.setTextColor(0xFF0F172A);
-        titleView.setTextSize(18);
+        titleView.setTextColor(0xFF1A1A1A);
+        titleView.setTextSize(17);
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         titleView.setPadding(0, UiInsetsHelper.dpToPx(activity, 8f),
                 0, UiInsetsHelper.dpToPx(activity, 4f));
         cardContainer.addView(titleView);
 
-        // 所属笔记本分类
+        // 所属笔记本分类（使用卡片协调徽章配色）
         if (!TextUtils.isEmpty(category)) {
             TextView catView = new TextView(activity);
             catView.setText(activity.getString(R.string.random_walk_tag_format, category));
-            catView.setTextColor(0xFF2563EB);
             catView.setTextSize(12);
             catView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            catView.setPadding(0, 0, 0, UiInsetsHelper.dpToPx(activity, 4f));
-            cardContainer.addView(catView);
+            int badgePadH = UiInsetsHelper.dpToPx(activity, 8f);
+            int badgePadV = UiInsetsHelper.dpToPx(activity, 3f);
+            catView.setPadding(badgePadH, badgePadV, badgePadH, badgePadV);
+            CardColorHelper.applyChipBadgeStyle(catView, color);
+            LinearLayout.LayoutParams catLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT);
+            catLp.bottomMargin = UiInsetsHelper.dpToPx(activity, 6f);
+            cardContainer.addView(catView, catLp);
         }
 
         // 结构化多标签
@@ -182,7 +204,7 @@ public final class RandomWalkDialog {
         if (!TextUtils.isEmpty(formattedTags)) {
             TextView tagsView = new TextView(activity);
             tagsView.setText(formattedTags);
-            tagsView.setTextColor(0xFF0F766E);
+            tagsView.setTextColor(theme.badgeTextColor);
             tagsView.setTextSize(12);
             tagsView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
             tagsView.setPadding(0, 0, 0, UiInsetsHelper.dpToPx(activity, 6f));
@@ -191,7 +213,7 @@ public final class RandomWalkDialog {
 
         // 分割线
         View div = new View(activity);
-        div.setBackgroundColor(0xFFE2E8F0);
+        div.setBackgroundColor(theme.strokeColor);
         cardContainer.addView(div, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 Math.max(1, UiInsetsHelper.dpToPx(activity, 1f))));
@@ -207,7 +229,7 @@ public final class RandomWalkDialog {
         } else {
             bodyView.setText(R.string.empty_note_content);
         }
-        bodyView.setTextColor(0xFF334155);
+        bodyView.setTextColor(0xFF4B5563);
         bodyView.setTextSize(14);
         bodyView.setLineSpacing(UiInsetsHelper.dpToPx(activity, 4f), 1.2f);
         int bodyPadV = UiInsetsHelper.dpToPx(activity, 10f);
@@ -224,12 +246,25 @@ public final class RandomWalkDialog {
 
         LinearLayout dialogWrapper = new LinearLayout(activity);
         dialogWrapper.setOrientation(LinearLayout.VERTICAL);
+        dialogWrapper.setClipChildren(false);
+        dialogWrapper.setClipToPadding(false);
         int outerPad = UiInsetsHelper.dpToPx(activity, 16f);
-        dialogWrapper.setPadding(outerPad, outerPad, outerPad, 0);
-        dialogWrapper.addView(cardContainer);
+        dialogWrapper.setPadding(outerPad, UiInsetsHelper.dpToPx(activity, 16f),
+                outerPad, UiInsetsHelper.dpToPx(activity, 4f));
+
+        // 极简纸墨标题（去除系统 Emoji）
+        TextView dialogTitleView = new TextView(activity);
+        dialogTitleView.setText(stripLeadingEmoji(activity.getString(R.string.random_walk_dialog_title)));
+        dialogTitleView.setTextColor(0xFF1A1A1A);
+        dialogTitleView.setTextSize(17);
+        dialogTitleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        LinearLayout.LayoutParams dialogTitleLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dialogTitleLp.bottomMargin = UiInsetsHelper.dpToPx(activity, 12f);
+        dialogWrapper.addView(dialogTitleView, dialogTitleLp);
+        dialogWrapper.addView(cardShell);
 
         final AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(R.string.random_walk_dialog_title)
                 .setView(dialogWrapper)
                 .setPositiveButton(R.string.random_walk_edit, new DialogInterface.OnClickListener() {
                     @Override
@@ -244,16 +279,56 @@ public final class RandomWalkDialog {
                 .setNegativeButton(R.string.random_walk_close, null)
                 .create();
 
+        if (dialog.getWindow() != null) {
+            GradientDrawable dialogBg = new GradientDrawable();
+            dialogBg.setShape(GradientDrawable.RECTANGLE);
+            dialogBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 12f));
+            dialogBg.setColor(0xFFF7F7F8);
+            dialogBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(activity, 1f)), 0xFFECEEF2);
+            dialog.getWindow().setBackgroundDrawable(dialogBg);
+        }
+
         dialog.show();
         UiInsetsHelper.applyResponsiveDialogWindow(dialog, 0.92f, 0, 0.85f);
 
-        // 接管“换一篇”按钮点击事件，切换随机笔记而不留多余弹窗栈
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                dialog.dismiss();
-                showRandomNote(activity, noteId);
+        if (dialog.getButton(AlertDialog.BUTTON_POSITIVE) != null) {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(0xFF1F1F23);
+        }
+        if (dialog.getButton(AlertDialog.BUTTON_NEUTRAL) != null) {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setTextColor(0xFF1A1A1A);
+            // 接管“换一篇”按钮点击事件，切换随机笔记而不留多余弹窗栈
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dialog.dismiss();
+                    showRandomNote(activity, noteId);
+                }
+            });
+        }
+        if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null) {
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xFF666B75);
+        }
+    }
+
+    /**
+     * 去除字符串资源开头的系统 Emoji 与空白前缀，保持极简纸墨排版。
+     *
+     * @param raw 原始标题文案
+     * @return 去除前导 Emoji 后的纯文本标题
+     */
+    private static String stripLeadingEmoji(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        int idx = 0;
+        while (idx < trimmed.length()) {
+            int cp = trimmed.codePointAt(idx);
+            if (Character.isLetterOrDigit(cp)) {
+                break;
             }
-        });
+            idx += Character.charCount(cp);
+        }
+        return (idx < trimmed.length()) ? trimmed.substring(idx).trim() : trimmed;
     }
 }

@@ -13,324 +13,930 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/editor_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/surface_white">
 
-    <!-- Unified inline note title input -->
-    <EditText
-        android:id="@+id/note_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@android:color/transparent"
-        android:hint="@string/hint_note_title"
-        android:minHeight="@dimen/touch_target_min"
-        android:paddingLeft="@dimen/editor_horizontal_padding"
-        android:paddingRight="@dimen/editor_horizontal_padding"
-        android:paddingTop="14dp"
-        android:paddingBottom="6dp"
-        android:singleLine="true"
-        android:textColor="@color/text_primary"
-        android:textSize="20sp"
-        android:textStyle="bold" />
-
-    <!-- Metadata bar: last modified timestamp + live character count and notebook category chip -->
+    <!-- 主内容垂直列：极简纯墨顶栏 + 无框元信息/扁平标签 + 标题/正文 + 底部三态互斥容器 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingLeft="@dimen/editor_horizontal_padding"
-        android:paddingRight="@dimen/editor_horizontal_padding"
-        android:paddingBottom="4dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/note_meta"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:textColor="@color/text_hint"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/btn_category_chip"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_category_chip"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:minHeight="36dp"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:text="@string/category_add_chip"
-            android:textColor="@color/primary"
-            android:textSize="12sp" />
-
-    </LinearLayout>
-
-    <!-- Structured multi-tag header bar -->
-    <HorizontalScrollView
-        android:id="@+id/editor_tag_scroll"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingLeft="@dimen/editor_horizontal_padding"
-        android:paddingRight="@dimen/editor_horizontal_padding"
-        android:paddingBottom="4dp"
-        android:scrollbars="none">
-
+        <!-- 浅色一体化自定义顶栏（顶部状态栏安全区 padding 由 UiInsetsHelper 动态施加） -->
         <LinearLayout
-            android:id="@+id/editor_tag_bar"
-            android:layout_width="wrap_content"
+            android:id="@+id/editor_top_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/surface_white"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/editor_top_bar_height"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp">
+
+                <!-- 左侧返回按钮 -->
+                <ImageButton
+                    android:id="@+id/btn_editor_back"
+                    android:layout_width="@dimen/touch_target_min"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:background="@drawable/editor_bg_top_action"
+                    android:contentDescription="@string/cd_editor_back"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/editor_ic_back" />
+
+                <!-- 居中：上一步（撤销）/ 下一步（重做） -->
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1">
+
+                    <LinearLayout
+                        android:id="@+id/editor_undo_redo_group"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:layout_gravity="center"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <ImageButton
+                            android:id="@+id/btn_editor_undo"
+                            android:layout_width="@dimen/touch_target_min"
+                            android:layout_height="@dimen/touch_target_min"
+                            android:background="@drawable/editor_bg_top_action"
+                            android:contentDescription="@string/cd_editor_undo"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/editor_ic_undo" />
+
+                        <ImageButton
+                            android:id="@+id/btn_editor_redo"
+                            android:layout_width="@dimen/touch_target_min"
+                            android:layout_height="@dimen/touch_target_min"
+                            android:layout_marginStart="4dp"
+                            android:background="@drawable/editor_bg_top_action"
+                            android:contentDescription="@string/cd_editor_redo"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/editor_ic_redo" />
+                    </LinearLayout>
+                </FrameLayout>
+
+                <!-- 右侧操作区（正常态：分享/完成 + 更多；回收站只读态：恢复 + 彻底删除） -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageButton
+                        android:id="@+id/btn_editor_share"
+                        android:layout_width="@dimen/touch_target_min"
+                        android:layout_height="@dimen/touch_target_min"
+                        android:background="@drawable/editor_bg_top_action"
+                        android:contentDescription="@string/cd_editor_share"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/editor_ic_share" />
+
+                    <TextView
+                        android:id="@+id/btn_editor_done"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/touch_target_min"
+                        android:background="@drawable/editor_bg_top_action"
+                        android:clickable="true"
+                        android:contentDescription="@string/cd_editor_done"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minWidth="@dimen/touch_target_min"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/editor_action_done"
+                        android:textColor="@color/editor_done_text"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <ImageButton
+                        android:id="@+id/btn_editor_more"
+                        android:layout_width="@dimen/touch_target_min"
+                        android:layout_height="@dimen/touch_target_min"
+                        android:background="@drawable/editor_bg_top_action"
+                        android:contentDescription="@string/cd_editor_more"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/editor_ic_more" />
+
+                    <TextView
+                        android:id="@+id/btn_editor_restore"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/touch_target_min"
+                        android:background="@drawable/editor_bg_top_action"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minWidth="@dimen/touch_target_min"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/editor_action_restore"
+                        android:textColor="@color/editor_done_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/btn_editor_delete_permanent"
+                        android:layout_width="wrap_content"
+                        android:layout_height="@dimen/touch_target_min"
+                        android:background="@drawable/editor_bg_top_action"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minWidth="@dimen/touch_target_min"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/editor_action_delete_permanent"
+                        android:textColor="@color/editor_danger_text"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 无框清爽元信息行：时间与字数 | 透明内联笔记本文字 + 右侧轻量置顶图标 -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/editor_horizontal_padding"
+            android:paddingEnd="8dp">
 
             <TextView
-                android:id="@+id/btn_add_tag"
+                android:id="@+id/note_meta"
                 android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:background="@drawable/bg_tag_pill_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_add_tag"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:text="@string/editor_add_tag_btn"
-                android:textColor="@color/primary"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/editor_meta_text"
                 android:textSize="12sp" />
 
+            <View
+                android:id="@+id/editor_meta_divider"
+                android:layout_width="1dp"
+                android:layout_height="10dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="4dp"
+                android:background="@color/editor_meta_divider" />
+
+            <TextView
+                android:id="@+id/btn_category_chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/editor_bg_top_action"
+                android:clickable="true"
+                android:drawableEnd="@drawable/editor_ic_chevron_down"
+                android:drawablePadding="2dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="32dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="6dp"
+                android:text="@string/category_add_chip"
+                android:textColor="@color/editor_category_text"
+                android:textSize="12sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/btn_editor_pin"
+                android:layout_width="@dimen/touch_target_min"
+                android:layout_height="@dimen/touch_target_min"
+                android:background="@drawable/editor_bg_top_action"
+                android:contentDescription="@string/cd_editor_pin"
+                android:scaleType="centerInside"
+                android:src="@drawable/editor_ic_pin" />
         </LinearLayout>
-    </HorizontalScrollView>
 
-    <!-- Subtle divider line between header and body -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/divider_line" />
+        <!-- 极轻扁平标签条（去气泡化，4dp 微透明无框中性底） -->
+        <HorizontalScrollView
+            android:id="@+id/editor_tag_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="-8dp"
+            android:paddingStart="@dimen/editor_horizontal_padding"
+            android:paddingEnd="@dimen/editor_horizontal_padding"
+            android:scrollbars="none">
 
-    <!-- Lightweight editor WYSIWYG rich-text & block format toolbar -->
-    <HorizontalScrollView
-        android:id="@+id/editor_quick_bar"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/editor_toolbar_height"
-        android:background="@color/surface_subtle"
-        android:paddingLeft="@dimen/editor_horizontal_padding"
-        android:paddingRight="@dimen/editor_horizontal_padding"
-        android:scrollbars="none">
+            <LinearLayout
+                android:id="@+id/editor_tag_bar"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
+                <TextView
+                    android:id="@+id/btn_add_tag"
+                    android:layout_width="wrap_content"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:background="@drawable/editor_bg_tag_flat"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_add_tag"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:minWidth="@dimen/touch_target_min"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/editor_add_tag_btn"
+                    android:textColor="@color/editor_add_tag_text"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- 现代无框大号内联标题输入框 -->
+        <EditText
+            android:id="@+id/note_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:hint="@string/hint_note_title"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:minHeight="@dimen/touch_target_min"
+            android:paddingStart="@dimen/editor_horizontal_padding"
+            android:paddingEnd="@dimen/editor_horizontal_padding"
+            android:paddingTop="4dp"
+            android:paddingBottom="6dp"
+            android:singleLine="true"
+            android:textColor="@color/editor_ink_primary"
+            android:textColorHint="@color/text_hint"
+            android:textSize="22sp"
+            android:textStyle="bold" />
+
+        <!-- 正文编辑区（支持无纹/横线/点阵三种信纸底纹，底部预留悬浮胶囊安全内边距） -->
+        <view
+            android:id="@+id/note"
+            class="com.example.android.notepad.NoteEditor$LinedEditText"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            android:clipToPadding="false"
+            android:fadingEdge="vertical"
+            android:gravity="top"
+            android:importantForAutofill="no"
+            android:inputType="textMultiLine"
+            android:lineSpacingExtra="5dp"
+            android:paddingStart="@dimen/editor_horizontal_padding"
+            android:paddingEnd="@dimen/editor_horizontal_padding"
+            android:paddingTop="6dp"
+            android:paddingBottom="@dimen/editor_body_bottom_safe_padding"
+            android:scrollbars="vertical"
+            android:textColor="@color/editor_ink_primary"
+            android:textSize="17sp" />
+
+        <!-- 底部三态容器（态 1 空闲隐藏；态 2 仅显示贴键盘一级条；态 3 仅显示圆角二级面板，严格互斥） -->
         <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:id="@+id/editor_bottom_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/transparent"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-            <TextView
-                android:id="@+id/btn_format_heading"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_format_heading"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/format_heading"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+            <View
+                android:id="@+id/editor_quick_divider"
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/editor_panel_border"
+                android:visibility="gone" />
 
-            <TextView
-                android:id="@+id/btn_format_bold"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_format_bold"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/format_bold"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+            <!-- 态 2：贴键盘一级条（纯净白底 48dp，5 个等宽极简入口） -->
+            <LinearLayout
+                android:id="@+id/editor_quick_bar"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/editor_quick_bar_height"
+                android:background="@color/editor_bar_bg"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:visibility="gone">
 
-            <TextView
-                android:id="@+id/btn_format_italic"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_format_italic"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/format_italic"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="14sp"
-                android:textStyle="italic" />
+                <ImageButton
+                    android:id="@+id/btn_bar_paragraph"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:layout_weight="1"
+                    android:background="@drawable/editor_bg_bar_icon_toggle"
+                    android:contentDescription="@string/cd_bar_paragraph"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/editor_ic_slash_block" />
 
-            <TextView
-                android:id="@+id/btn_format_underline"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_format_underline"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/format_underline"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="14sp" />
+                <ImageButton
+                    android:id="@+id/btn_bar_todo"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:layout_weight="1"
+                    android:background="@drawable/editor_bg_bar_icon_toggle"
+                    android:contentDescription="@string/cd_bar_todo"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/editor_ic_todo_circle" />
 
-            <TextView
-                android:id="@+id/btn_format_highlight"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_format_highlight"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/format_highlight"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="13sp" />
+                <TextView
+                    android:id="@+id/btn_bar_format"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:layout_weight="1"
+                    android:background="@drawable/editor_bg_top_action"
+                    android:clickable="true"
+                    android:contentDescription="@string/cd_bar_format"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="@string/editor_bar_format"
+                    android:textColor="@color/editor_ink_primary"
+                    android:textSize="14sp" />
 
-            <TextView
-                android:id="@+id/btn_format_bullet"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_format_bullet"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/format_bullet"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="13sp" />
+                <ImageButton
+                    android:id="@+id/btn_bar_appearance"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:layout_weight="1"
+                    android:background="@drawable/editor_bg_top_action"
+                    android:contentDescription="@string/cd_bar_appearance"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/editor_ic_palette" />
 
-            <TextView
-                android:id="@+id/btn_format_number"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/cd_format_number"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/format_number"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="13sp" />
+                <ImageButton
+                    android:id="@+id/btn_bar_insert"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/touch_target_min"
+                    android:layout_weight="1"
+                    android:background="@drawable/editor_bg_top_action"
+                    android:contentDescription="@string/cd_bar_insert"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/editor_ic_plus_circle" />
+            </LinearLayout>
 
-            <TextView
-                android:id="@+id/btn_todo_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/quick_insert_todo"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/quick_insert_todo"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="13sp" />
+            <!-- 态 3：独占式顶圆角 18dp 白色二级面板（wrap_content 绝不裁切内部任何一行） -->
+            <LinearLayout
+                android:id="@+id/editor_secondary_panel_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/editor_bg_sheet"
+                android:elevation="10dp"
+                android:orientation="vertical"
+                android:visibility="gone">
 
-            <TextView
-                android:id="@+id/btn_quick_divider"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:layout_marginRight="6dp"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/quick_insert_divider"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/quick_insert_divider"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="13sp" />
+                <!-- 面板顶行：左 17sp bold 墨字标题 + 右 30dp 灰圆关闭按钮（48dp 触控区） -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/editor_panel_header_height"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="18dp"
+                    android:paddingEnd="8dp">
 
-            <TextView
-                android:id="@+id/btn_quick_image"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_target_min"
-                android:background="@drawable/bg_format_toggle_touch"
-                android:clickable="true"
-                android:contentDescription="@string/quick_insert_image"
-                android:focusable="true"
-                android:gravity="center"
-                android:minWidth="@dimen/touch_target_min"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/quick_insert_image"
-                android:textColor="@color/text_format_toggle"
-                android:textSize="13sp" />
+                    <TextView
+                        android:id="@+id/editor_panel_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/editor_panel_title_format"
+                        android:textColor="@color/editor_ink_primary"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
 
+                    <ImageButton
+                        android:id="@+id/btn_editor_panel_close"
+                        android:layout_width="@dimen/touch_target_min"
+                        android:layout_height="@dimen/touch_target_min"
+                        android:background="@drawable/editor_bg_sheet_close"
+                        android:contentDescription="@string/cd_editor_panel_close"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/editor_ic_close" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="18dp">
+
+                    <!-- 二级面板 1：格式面板（严格对齐 OPPO 便签三行结构） -->
+                    <LinearLayout
+                        android:id="@+id/editor_panel_format"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical">
+
+                        <!-- 第 1 行：无边框横向段落文字选项卡（标题 / 副标题 / 小标题 / 正文 / 注释） -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btn_format_heading"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_tab"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_heading"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_heading"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btn_format_subheading"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_tab"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_subheading"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_subheading"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btn_format_h3"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_tab"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_small_heading"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_small_heading"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btn_format_body"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="4dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_tab"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_body"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_body"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/btn_format_quote"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_tab"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_quote"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_quote"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <!-- 第 2 行：单行 6 格行内样式（B / I / S / A 高亮 / U / 清除） -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btn_format_bold"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_bold"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_bold"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btn_format_italic"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_italic"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_italic"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="16sp"
+                                android:textStyle="italic" />
+
+                            <TextView
+                                android:id="@+id/btn_format_strike"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_strike"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_strike"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:id="@+id/btn_format_highlight"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_highlight"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_highlight"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/btn_format_underline"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_underline"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_underline"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="16sp" />
+
+                            <TextView
+                                android:id="@+id/btn_format_clear"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_clear"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/format_clear"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <!-- 第 3 行：单行 6 格列表、对齐与待办（无序 / 有序 / 左对齐 / 居中 / 右对齐 / 待办） -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btn_format_bullet"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_bullet"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/slash_badge_bullet"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/btn_format_number"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_format_number"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/slash_badge_number"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/btn_align_left"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_align_left"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/btn_align_center"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_align_center"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/btn_align_right"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/cd_align_right"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/btn_todo_toggle"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:contentDescription="@string/quick_insert_todo"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="14sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 二级面板 2：外观面板（6 色可视化色卡 + 3 种信纸底纹） -->
+                    <LinearLayout
+                        android:id="@+id/editor_panel_appearance"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingBottom="8dp"
+                            android:text="@string/editor_section_paper_color"
+                            android:textColor="@color/editor_meta_text"
+                            android:textSize="12sp" />
+
+                        <!-- 3×2 可视化色卡容器（由代码根据 getEditorColorSpecs() 填充） -->
+                        <LinearLayout
+                            android:id="@+id/editor_color_grid"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:paddingTop="12dp"
+                            android:paddingBottom="6dp"
+                            android:text="@string/editor_section_paper_pattern"
+                            android:textColor="@color/editor_meta_text"
+                            android:textSize="12sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/btn_pattern_plain"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/editor_pattern_plain"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/btn_pattern_lined"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/editor_pattern_lined"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/btn_pattern_dots"
+                                android:layout_width="0dp"
+                                android:layout_height="@dimen/touch_target_min"
+                                android:layout_weight="1"
+                                android:background="@drawable/editor_bg_format_cell"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:text="@string/editor_pattern_dots"
+                                android:textColor="@color/text_format_toggle"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 二级面板 3：+ 添加面板（4 列横排 54dp 圆角图标方格 + 下方 12sp 小字） -->
+                    <LinearLayout
+                        android:id="@+id/editor_panel_insert"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="6dp"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/btn_quick_divider"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/editor_bg_insert_tile"
+                            android:clickable="true"
+                            android:contentDescription="@string/quick_insert_divider"
+                            android:drawableTop="@drawable/editor_tile_divider"
+                            android:drawablePadding="6dp"
+                            android:focusable="true"
+                            android:gravity="center_horizontal"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/editor_insert_divider"
+                            android:textColor="@color/text_format_toggle"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btn_insert_tag"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/editor_bg_insert_tile"
+                            android:clickable="true"
+                            android:contentDescription="@string/cd_add_tag"
+                            android:drawableTop="@drawable/editor_tile_tag"
+                            android:drawablePadding="6dp"
+                            android:focusable="true"
+                            android:gravity="center_horizontal"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/editor_insert_tag"
+                            android:textColor="@color/text_format_toggle"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btn_insert_notebook"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/editor_bg_insert_tile"
+                            android:clickable="true"
+                            android:contentDescription="@string/editor_insert_notebook"
+                            android:drawableTop="@drawable/editor_tile_notebook"
+                            android:drawablePadding="6dp"
+                            android:focusable="true"
+                            android:gravity="center_horizontal"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/editor_insert_notebook"
+                            android:textColor="@color/text_format_toggle"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btn_quick_image"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:background="@drawable/editor_bg_insert_tile"
+                            android:clickable="true"
+                            android:contentDescription="@string/quick_insert_image"
+                            android:drawableTop="@drawable/editor_tile_image"
+                            android:drawablePadding="6dp"
+                            android:focusable="true"
+                            android:gravity="center_horizontal"
+                            android:paddingTop="4dp"
+                            android:paddingBottom="4dp"
+                            android:text="@string/editor_insert_share_image"
+                            android:textColor="@color/text_format_toggle"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </FrameLayout>
+            </LinearLayout>
         </LinearLayout>
-    </HorizontalScrollView>
+    </LinearLayout>
 
-    <View
-        android:id="@+id/editor_quick_divider"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/divider_line" />
+    <!-- 态 1：空闲居中极简纯白悬浮胶囊（height=48dp，radius=24dp，4 个清爽入口） -->
+    <LinearLayout
+        android:id="@+id/editor_floating_dock"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/editor_dock_height"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="@dimen/editor_dock_bottom_margin"
+        android:background="@drawable/editor_bg_floating_dock"
+        android:elevation="@dimen/editor_dock_elevation"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp">
 
-    <!-- Main note body editor with subtle lined paper effect -->
-    <view
-        class="com.example.android.notepad.NoteEditor$LinedEditText"
-        android:id="@+id/note"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="@android:color/transparent"
-        android:fadingEdge="vertical"
-        android:gravity="top"
-        android:inputType="textMultiLine"
-        android:lineSpacingExtra="4dp"
-        android:paddingLeft="@dimen/editor_horizontal_padding"
-        android:paddingRight="@dimen/editor_horizontal_padding"
-        android:paddingTop="16dp"
-        android:paddingBottom="16dp"
-        android:scrollbars="vertical"
-        android:textColor="@color/text_secondary"
-        android:textSize="17sp" />
+        <ImageButton
+            android:id="@+id/btn_dock_todo"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/editor_bg_bar_icon_toggle"
+            android:contentDescription="@string/cd_bar_todo"
+            android:scaleType="centerInside"
+            android:src="@drawable/editor_ic_todo_circle" />
 
-</LinearLayout>
+        <TextView
+            android:id="@+id/btn_dock_format"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/editor_bg_top_action"
+            android:clickable="true"
+            android:contentDescription="@string/cd_bar_format"
+            android:focusable="true"
+            android:gravity="center"
+            android:minWidth="56dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/editor_bar_format"
+            android:textColor="@color/editor_ink_primary"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/btn_dock_appearance"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/editor_bg_top_action"
+            android:contentDescription="@string/cd_bar_appearance"
+            android:scaleType="centerInside"
+            android:src="@drawable/editor_ic_palette" />
+
+        <ImageButton
+            android:id="@+id/btn_dock_insert"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/editor_bg_top_action"
+            android:contentDescription="@string/cd_bar_insert"
+            android:scaleType="centerInside"
+            android:src="@drawable/editor_ic_plus_circle" />
+    </LinearLayout>
+</FrameLayout>

@@ -1,29 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Editor multi-tag header bar & dialog strings -->
-    <string name="editor_add_tag_btn">+ 标签</string>
+    <!-- 编辑器顶部多标签栏与弹窗文案 -->
+    <string name="editor_add_tag_btn"># 添加标签</string>
     <string name="editor_tag_pill_format">#%1$s ×</string>
     <string name="dialog_tags_title">管理笔记标签</string>
     <string name="dialog_tags_hint">输入标签（多个标签可用逗号分隔）</string>
     <string name="dialog_tags_existing">点选已有标签快速添加或取消：</string>
     <string name="dialog_tags_clear">清空标签</string>
 
-    <!-- Editor WYSIWYG rich-text & block format bar strings -->
-    <string name="format_heading">H 标题</string>
+    <!-- 编辑器顶栏文案与无障碍描述 -->
+    <string name="editor_action_done">完成</string>
+    <string name="editor_action_restore">恢复</string>
+    <string name="editor_action_delete_permanent">彻底删除</string>
+    <string name="editor_saved_toast">已保存笔记</string>
+    <string name="cd_editor_back">返回</string>
+    <string name="cd_editor_undo">上一步（撤销）</string>
+    <string name="cd_editor_redo">下一步（重做）</string>
+    <string name="cd_editor_share">分享笔记</string>
+    <string name="cd_editor_more">更多操作</string>
+    <string name="cd_editor_done">完成编辑并保存</string>
+    <string name="cd_editor_pin">切换置顶状态</string>
+    <string name="cd_editor_panel_close">收起面板</string>
+
+    <!-- 底部一级栏文案 -->
+    <string name="editor_bar_format">格式</string>
+
+    <!-- 二级面板标题与分区文案 -->
+    <string name="editor_panel_title_format">格式</string>
+    <string name="editor_panel_title_appearance">外观</string>
+    <string name="editor_panel_title_insert">添加</string>
+    <string name="editor_section_paper_color">纸张配色</string>
+    <string name="editor_section_paper_pattern">信纸底纹</string>
+
+    <!-- 富文本与块级格式按钮文案 -->
+    <string name="format_heading">标题</string>
+    <string name="format_subheading">副标题</string>
+    <string name="format_small_heading">小标题</string>
+    <string name="format_body">正文</string>
+    <string name="format_quote">注释</string>
     <string name="format_bold">B</string>
     <string name="format_italic">I</string>
     <string name="format_underline">U</string>
-    <string name="format_highlight">高亮</string>
-    <string name="format_bullet">• 列表</string>
-    <string name="format_number">1. 编号</string>
+    <string name="format_strike">S</string>
+    <string name="format_highlight">A</string>
+    <string name="format_clear">清除</string>
+    <string name="format_bullet">无序列表</string>
+    <string name="format_number">有序列表</string>
 
-    <!-- Accessibility content descriptions -->
+    <!-- 光标斜杠快捷菜单文案与徽标 -->
+    <string name="slash_badge_h1">H1</string>
+    <string name="slash_badge_h2">H2</string>
+    <string name="slash_badge_h3">H3</string>
+    <string name="slash_badge_body">Aa</string>
+    <string name="slash_badge_quote">“</string>
+    <string name="slash_badge_bullet">•</string>
+    <string name="slash_badge_number">1.</string>
+    <string name="slash_item_todo">待办清单</string>
+    <string name="slash_item_align_left">左对齐</string>
+    <string name="slash_item_align_center">居中对齐</string>
+    <string name="slash_item_align_right">右对齐</string>
+    <string name="slash_item_divider">分割线</string>
+
+    <!-- 外观配色与底纹文案 -->
+    <string name="editor_color_lavender">雾霭紫</string>
+    <string name="editor_pattern_plain">无纹</string>
+    <string name="editor_pattern_lined">横线</string>
+    <string name="editor_pattern_dots">点阵</string>
+
+    <!-- 添加面板卡片文案 -->
+    <string name="editor_insert_divider">分割线</string>
+    <string name="editor_insert_tag">标签</string>
+    <string name="editor_insert_notebook">笔记本</string>
+    <string name="editor_insert_share_image">长图</string>
+
+    <!-- 无障碍内容描述 -->
     <string name="cd_format_heading">切换标题样式</string>
+    <string name="cd_format_subheading">切换副标题样式</string>
+    <string name="cd_format_small_heading">切换小标题样式</string>
+    <string name="cd_format_body">还原为正文段落</string>
+    <string name="cd_format_quote">切换注释块样式</string>
     <string name="cd_format_bold">切换加粗</string>
     <string name="cd_format_italic">切换斜体</string>
     <string name="cd_format_underline">切换下划线</string>
+    <string name="cd_format_strike">切换删除线</string>
     <string name="cd_format_highlight">切换高亮</string>
+    <string name="cd_format_clear">清除格式</string>
     <string name="cd_format_bullet">切换无序列表</string>
-    <string name="cd_format_number">切换编号列表</string>
+    <string name="cd_format_number">切换有序列表</string>
+    <string name="cd_align_left">左对齐</string>
+    <string name="cd_align_center">居中对齐</string>
+    <string name="cd_align_right">右对齐</string>
     <string name="cd_add_tag">添加或管理标签</string>
+    <string name="cd_bar_paragraph">打开光标快捷段落菜单</string>
+    <string name="cd_bar_todo">切换待办清单</string>
+    <string name="cd_bar_format">展开格式面板</string>
+    <string name="cd_bar_appearance">展开外观面板</string>
+    <string name="cd_bar_insert">展开添加面板</string>
 </resources>

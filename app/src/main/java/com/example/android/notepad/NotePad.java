@@ -174,5 +174,8 @@ public final class NotePad {
 
         /** 珊瑚浅粉信纸色。 */
         public static final int COLOR_CORAL_PINK = 0xFFFFF1F2;
+
+        /** 雾霭浅紫信纸色。 */
+        public static final int COLOR_MIST_LAVENDER = 0xFFF3EEFF;
     }
 }

@@ -24,6 +24,8 @@
                   android:title="@string/color_blue" />
             <item android:id="@+id/menu_bg_pink"
                   android:title="@string/color_pink" />
+            <item android:id="@+id/menu_bg_lavender"
+                  android:title="@string/editor_color_lavender" />
         </menu>
     </item>
     <item android:id="@+id/menu_share"

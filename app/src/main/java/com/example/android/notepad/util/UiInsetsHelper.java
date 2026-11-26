@@ -49,6 +49,20 @@ import com.example.android.notepad.R;
  */
 public final class UiInsetsHelper {
 
+    /**
+     * 编辑器软键盘（IME）显隐与底部安全区变化监听接口。
+     */
+    public interface ImeInsetsListener {
+        /**
+         * 当窗口安全区或软键盘高度发生变化时回调。
+         *
+         * @param imeVisible     软键盘当前是否可见
+         * @param imeNetHeightPx 扣除底部导航栏后的软键盘净高度（px），不可见时为 {@code 0}
+         * @param navBarBottomPx 底部系统导航栏（含手势条）高度（px）
+         */
+        void onImeInsetsChanged(boolean imeVisible, int imeNetHeightPx, int navBarBottomPx);
+    }
+
     private UiInsetsHelper() {
     }
 
@@ -68,10 +82,11 @@ public final class UiInsetsHelper {
     }
 
     /**
-     * 为 Activity 配置现代系统栏外观、挖孔屏延伸模式及顶部 ActionBar 安全区衔接。
+     * 为 Activity 配置现代浅色系统栏外观、挖孔屏延伸模式及顶部 ActionBar 安全区衔接。
      * <p>
+     * 兼容 API 23 至 API 37：始终启用浅色状态栏与深色状态栏/导航栏图标；
      * 在 Android 15/16（targetSdk 36 强制 Edge-to-Edge）下，主动为宿主 ActionBar 容器
-     * 顶部预留状态栏与刘海安全区并填充深蓝背景，同时保持白色状态栏图标与浅色底部的深色手势栏图标。
+     * 顶部预留状态栏与刘海安全区并填充 {@code @color/window_background}（{@code #F7F7F8}）。
      *
      * @param activity 目标 Activity 实例，为 {@code null} 或无 Window 时直接返回
      */
@@ -82,6 +97,10 @@ public final class UiInsetsHelper {
         }
         final Window window = activity.getWindow();
         final View decorView = window.getDecorView();
+        final int windowBgColor = activity.getResources().getColor(
+                R.color.window_background, activity.getTheme());
+        final int navBarLightColor = activity.getResources().getColor(
+                R.color.nav_bar_light, activity.getTheme());
 
         // API 28+ 启用 shortEdges，使页面背景与状态栏自然延伸至刘海/挖孔区
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -94,27 +113,27 @@ public final class UiInsetsHelper {
             }
         }
 
-        // 配置状态栏（深蓝背景配白色图标）与底部手势导航栏（浅色底部配深色图标）
+        // 配置浅色状态栏（深色文字/图标）与底部手势导航栏（浅色底配深色图标）
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = window.getInsetsController();
             if (controller != null) {
-                // 清除 LIGHT_STATUS_BARS 保持状态栏白色文字/图标；开启 LIGHT_NAVIGATION_BARS 保持底部深色图标
-                controller.setSystemBarsAppearance(
-                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(mask, mask);
             }
             if (Build.VERSION.SDK_INT < 35) {
-                window.setNavigationBarColor(
-                        activity.getResources().getColor(R.color.nav_bar_light, activity.getTheme()));
+                window.setStatusBarColor(windowBgColor);
+                window.setNavigationBarColor(navBarLightColor);
             }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        } else {
             int flags = decorView.getSystemUiVisibility();
-            flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-            flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                window.setNavigationBarColor(navBarLightColor);
+            }
             decorView.setSystemUiVisibility(flags);
-            window.setNavigationBarColor(
-                    activity.getResources().getColor(R.color.nav_bar_light, activity.getTheme()));
+            window.setStatusBarColor(windowBgColor);
         }
 
         // Android 15/16 (API 35+) 强制 Edge-to-Edge 下，为宿主 ActionBar 容器衔接顶部状态栏安全区
@@ -125,22 +144,20 @@ public final class UiInsetsHelper {
                 if (parent instanceof ViewGroup && parent != decorView) {
                     final ViewGroup actionBarHost = (ViewGroup) parent;
                     final int[] baseHostPad = captureBasePadding(actionBarHost);
-                    final int primaryDarkColor = activity.getResources().getColor(
-                            R.color.primary_dark, activity.getTheme());
 
                     actionBarHost.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
                         @Override
                         public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                             Insets barAndCutout = insets.getInsets(
                                     WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                            // 仅在顶部预留状态栏高度并涂深蓝底色，避免左右/底部出现深蓝边框
+                            // 仅在顶部预留状态栏高度并涂与画布一致的 #F7F7F8 浅底色
                             v.setPadding(
                                     baseHostPad[0],
                                     baseHostPad[1] + barAndCutout.top,
                                     baseHostPad[2],
                                     baseHostPad[3]);
                             if (barAndCutout.top > 0) {
-                                v.setBackgroundColor(primaryDarkColor);
+                                v.setBackgroundColor(windowBgColor);
                             }
 
                             // 同步为 ActionBar 自身增加左右安全区缩进，防止横屏挖孔或侧边导航栏遮挡标题/菜单
@@ -194,6 +211,151 @@ public final class UiInsetsHelper {
                 int right = basePad[2] + (applyHorizontal ? safe.right : 0);
                 int bottom = basePad[3] + (applyBottom ? safe.bottom : 0);
                 v.setPadding(left, top, right, bottom);
+                return insets;
+            }
+        });
+        requestApplyInsetsWhenReady(rootView);
+    }
+
+    /**
+     * 为采用无 ActionBar 浅色一体化顶栏的页面配置浅色系统栏背景与深色状态栏/导航栏图标。
+     * <p>
+     * 兼容 API 23 至 API 37：API 30+ 使用 {@link WindowInsetsController} 开启浅色系统栏深色图标，
+     * API 23–29 通过 {@link View#SYSTEM_UI_FLAG_LIGHT_STATUS_BAR} 同步状态栏底色与深色图标。
+     *
+     * @param activity        目标 Activity 实例
+     * @param backgroundColor 与顶栏衔接的浅色背景 ARGB 色值
+     */
+    @SuppressWarnings("deprecation")
+    public static void configureLightSystemBars(final Activity activity, final int backgroundColor) {
+        if (activity == null || activity.getWindow() == null) {
+            return;
+        }
+        final Window window = activity.getWindow();
+        final View decorView = window.getDecorView();
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = window.getAttributes();
+            if (lp.layoutInDisplayCutoutMode
+                    != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+                lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                window.setAttributes(lp);
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(mask, mask);
+            }
+            if (Build.VERSION.SDK_INT < 35) {
+                window.setStatusBarColor(backgroundColor);
+                window.setNavigationBarColor(backgroundColor);
+            }
+        } else {
+            int flags = decorView.getSystemUiVisibility();
+            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                window.setNavigationBarColor(backgroundColor);
+            }
+            decorView.setSystemUiVisibility(flags);
+            window.setStatusBarColor(backgroundColor);
+        }
+    }
+
+    /**
+     * 为编辑器根布局、自定义顶栏及底部工具栏容器动态分发系统栏与软键盘（IME）安全区，
+     * 并在每次变化时通过 {@link ImeInsetsListener} 精准上报软键盘显隐状态与净高度。
+     * <p>
+     * 所有视图均在首次回调前记录 XML 原始 padding 作为基准，绝不重复累加。
+     *
+     * @param rootView        编辑器根容器（负责水平安全区避让）
+     * @param topBar          自定义顶栏容器（负责顶部状态栏与挖孔区 padding，背景可自然延伸至状态栏下方）
+     * @param bottomContainer 底部工具栏/面板外层容器（默认避让导航栏与软键盘高度）
+     * @param listener        可选的软键盘显隐与净高度变化回调
+     */
+    @SuppressWarnings("deprecation")
+    public static void applyEditorRootInsets(final View rootView,
+                                             final View topBar,
+                                             final View bottomContainer,
+                                             final ImeInsetsListener listener) {
+        if (rootView == null) {
+            return;
+        }
+        final int[] baseRootPad = captureBasePadding(rootView);
+        final int[] baseTopPad = (topBar != null) ? captureBasePadding(topBar) : null;
+        final int[] baseBottomPad = (bottomContainer != null) ? captureBasePadding(bottomContainer) : null;
+        final int[] baseNavBottomLegacy = new int[] { -1 };
+        final int imeThresholdPx = dpToPx(rootView.getContext(), 120f);
+
+        rootView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int leftInset;
+                int topInset;
+                int rightInset;
+                int navBarBottomPx;
+                int imeNetHeightPx;
+                boolean imeVisible;
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    Insets sysCutout = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
+                    leftInset = sysCutout.left;
+                    topInset = sysCutout.top;
+                    rightInset = sysCutout.right;
+                    navBarBottomPx = sysCutout.bottom;
+                    imeVisible = insets.isVisible(WindowInsets.Type.ime())
+                            && imeInsets.bottom > navBarBottomPx;
+                    imeNetHeightPx = imeVisible ? Math.max(0, imeInsets.bottom - navBarBottomPx) : 0;
+                } else {
+                    Rect safe = extractSafeInsets(insets, true);
+                    leftInset = safe.left;
+                    topInset = safe.top;
+                    rightInset = safe.right;
+                    int rawBottom = safe.bottom;
+                    if (rawBottom < imeThresholdPx) {
+                        baseNavBottomLegacy[0] = rawBottom;
+                    } else if (baseNavBottomLegacy[0] < 0) {
+                        baseNavBottomLegacy[0] = 0;
+                    }
+                    int baselineNav = Math.max(0, baseNavBottomLegacy[0]);
+                    imeVisible = rawBottom >= imeThresholdPx && (rawBottom - baselineNav) >= imeThresholdPx;
+                    navBarBottomPx = imeVisible ? baselineNav : rawBottom;
+                    imeNetHeightPx = imeVisible ? Math.max(0, rawBottom - navBarBottomPx) : 0;
+                }
+
+                // 根视图承担左右安全区；若未传入独立顶栏则顺带承担顶部状态栏避让
+                v.setPadding(
+                        baseRootPad[0] + leftInset,
+                        baseRootPad[1] + (topBar == null ? topInset : 0),
+                        baseRootPad[2] + rightInset,
+                        baseRootPad[3]);
+
+                if (topBar != null && baseTopPad != null) {
+                    topBar.setPadding(
+                            baseTopPad[0],
+                            baseTopPad[1] + topInset,
+                            baseTopPad[2],
+                            baseTopPad[3]);
+                }
+
+                if (bottomContainer != null && baseBottomPad != null) {
+                    bottomContainer.setPadding(
+                            baseBottomPad[0],
+                            baseBottomPad[1],
+                            baseBottomPad[2],
+                            baseBottomPad[3] + navBarBottomPx + imeNetHeightPx);
+                }
+
+                if (listener != null) {
+                    listener.onImeInsetsChanged(imeVisible, imeNetHeightPx, navBarBottomPx);
+                }
                 return insets;
             }
         });

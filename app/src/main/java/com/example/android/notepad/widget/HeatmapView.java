@@ -62,11 +62,11 @@ public class HeatmapView extends View {
     private static final int ROWS = NoteStatsHelper.DAYS_PER_WEEK; // 7 行星期
 
     private static final int[] EMERALD_PALETTE = new int[] {
-            0xFFEBEDF0, // 0 级：无记录（浅灰）
-            0xFF9BE9A8, // 1 级：1 条记录（浅绿）
-            0xFF40C463, // 2 级：2-3 条记录（中绿）
-            0xFF30A14E, // 3 级：4-5 条记录（深绿）
-            0xFF216E39  // 4 级：6 条及以上记录（浓绿）
+            0xFFECEEF2, // 0 级：无记录（柔和浅灰）
+            0xFFBBF7D0, // 1 级：1 条记录（浅翠绿）
+            0xFF4ADE80, // 2 级：2-3 条记录（中翠绿）
+            0xFF22C55E, // 3 级：4-5 条记录（深翠绿）
+            0xFF15803D  // 4 级：6 条及以上记录（克制浓翠绿）
     };
 
     // 预分配绘制对象，确保 onDraw 零 GC 抖动
@@ -133,21 +133,22 @@ public class HeatmapView extends View {
      * @param context 上下文对象
      */
     private void init(Context context) {
+        float density = getResources().getDisplayMetrics().density;
         mCellSpacing = UiInsetsHelper.dpToPx(context, 3f);
-        mCornerRadius = UiInsetsHelper.dpToPx(context, 2f);
+        mCornerRadius = 2.5f * density;
         mRightStrokeBuffer = UiInsetsHelper.dpToPx(context, 4f);
         mTopOffset = UiInsetsHelper.dpToPx(context, 4f);
 
         mSelectionStrokePaint.setStyle(Paint.Style.STROKE);
         mSelectionStrokePaint.setStrokeWidth(Math.max(2f, UiInsetsHelper.dpToPx(context, 2f)));
-        mSelectionStrokePaint.setColor(0xFF2563EB);
+        mSelectionStrokePaint.setColor(0xFF1F1F23);
 
         float labelTextPx = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_SP, 10f, getResources().getDisplayMetrics());
-        mLabelPaint.setColor(0xFF86909C);
+        mLabelPaint.setColor(0xFF666B75);
         mLabelPaint.setTextSize(labelTextPx);
 
-        mLegendTextPaint.setColor(0xFF94A3B8);
+        mLegendTextPaint.setColor(0xFF999EA8);
         mLegendTextPaint.setTextSize(labelTextPx);
 
         mWeekdayLabels = getResources().getStringArray(R.array.heatmap_weekdays);

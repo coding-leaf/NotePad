@@ -11,7 +11,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Single-row top navigation: [Notebook Hub Icon] + [Category Capsules OR Workspace Banner] -->
+        <!-- Single-row top navigation: [Notebook Hub Icon] + [Category Chips OR Workspace Banner] -->
         <LinearLayout
             android:id="@+id/top_navigation_row"
             android:layout_width="match_parent"
@@ -27,13 +27,13 @@
                 android:layout_width="@dimen/touch_target_min"
                 android:layout_height="@dimen/touch_target_min"
                 android:layout_marginRight="6dp"
-                android:background="@drawable/bg_notebook_hub_btn_touch"
+                android:background="@android:color/transparent"
                 android:contentDescription="@string/notebook_hub_desc"
-                android:padding="12dp"
+                android:padding="14dp"
                 android:scaleType="centerInside"
-                android:src="@drawable/ic_notebook_hub" />
+                android:src="@drawable/sidebar_ic_menu" />
 
-            <!-- Persistent horizontal category filter capsule bar (WORKSPACE_ACTIVE) -->
+            <!-- Persistent horizontal category filter bar (WORKSPACE_ACTIVE) -->
             <HorizontalScrollView
                 android:id="@+id/category_filter_bar"
                 android:layout_width="0dp"
@@ -67,13 +67,13 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:minHeight="40dp"
+                    android:minHeight="36dp"
                     android:paddingLeft="12dp"
                     android:paddingRight="12dp"
                     android:paddingTop="6dp"
                     android:paddingBottom="6dp"
                     android:text="@string/workspace_back_to_all"
-                    android:textColor="@color/primary"
+                    android:textColor="@color/text_primary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -87,18 +87,13 @@
                     android:layout_marginRight="8dp"
                     android:ellipsize="end"
                     android:singleLine="true"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="@color/text_primary"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
             </RelativeLayout>
 
         </LinearLayout>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/divider_line" />
 
         <!-- Lightweight active date filter banner (shown ONLY when heatmap date filter is active) -->
         <LinearLayout
@@ -119,7 +114,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/primary"
+                android:textColor="@color/text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -131,13 +126,13 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:minHeight="36dp"
+                android:minHeight="34dp"
                 android:paddingLeft="10dp"
                 android:paddingRight="10dp"
                 android:paddingTop="4dp"
                 android:paddingBottom="4dp"
                 android:text="@string/insights_clear_filter"
-                android:textColor="@color/primary"
+                android:textColor="@color/text_primary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -212,9 +207,9 @@
         android:layout_gravity="bottom|right"
         android:layout_marginRight="20dp"
         android:layout_marginBottom="20dp"
-        android:background="@drawable/bg_fab_add"
+        android:background="@drawable/bg_fab"
         android:contentDescription="@string/action_fab_add"
-        android:elevation="6dp"
+        android:elevation="4dp"
         android:src="@drawable/ic_fab_plus" />
 
     <!-- Memora-inspired floating capsule dock for multi-select batch mode -->

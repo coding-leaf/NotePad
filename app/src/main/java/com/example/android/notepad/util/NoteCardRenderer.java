@@ -20,6 +20,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.Layout;
@@ -137,20 +138,25 @@ public final class NoteCardRenderer {
         bodyPaint.setColor(0xFF334155);
         bodyPaint.setTextSize(24f);
 
+        CardColorHelper.CardTheme theme = CardColorHelper.getTheme(color);
+
         Paint dividerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        dividerPaint.setColor(0xFFE2E8F0);
+        dividerPaint.setColor(theme.strokeColor);
         dividerPaint.setStrokeWidth(2f);
 
         Paint cardBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        cardBgPaint.setColor(CardColorHelper.getFillColor(color));
+        cardBgPaint.setColor(theme.fillColor);
+
+        Paint accentBarPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        accentBarPaint.setColor(theme.accentColor);
 
         Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         strokePaint.setStyle(Paint.Style.STROKE);
-        strokePaint.setStrokeWidth(3f);
-        strokePaint.setColor(CardColorHelper.getStrokeColor(color));
+        strokePaint.setStrokeWidth(2.5f);
+        strokePaint.setColor(theme.strokeColor);
 
         Paint brandPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        brandPaint.setColor(0xFF2563EB);
+        brandPaint.setColor(theme.badgeTextColor);
         brandPaint.setTextSize(18f);
         brandPaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
 
@@ -216,10 +222,19 @@ public final class NoteCardRenderer {
         }
 
         Canvas canvas = new Canvas(bitmap);
+        canvas.drawColor(0xFFF4F6F9);
 
-        // 6. 绘制圆角信纸卡片底色与描边
+        // 6. 绘制圆角纸感卡片底色、顶部强调色条与精致细描边
         RectF cardRect = new RectF(16f, 16f, EXPORT_WIDTH - 16f, totalHeight - 16f);
         canvas.drawRoundRect(cardRect, 24f, 24f, cardBgPaint);
+
+        Path cardClipPath = new Path();
+        cardClipPath.addRoundRect(cardRect, 24f, 24f, Path.Direction.CW);
+        canvas.save();
+        canvas.clipPath(cardClipPath);
+        canvas.drawRect(cardRect.left, cardRect.top, cardRect.right, cardRect.top + 8f, accentBarPaint);
+        canvas.restore();
+
         canvas.drawRoundRect(cardRect, 24f, 24f, strokePaint);
 
         // 7. 自上而下依次绘制品牌头、标题、元信息/标签、分割线、正文及页脚字数戳
@@ -249,7 +264,7 @@ public final class NoteCardRenderer {
         canvas.drawText(metaText, HORIZONTAL_PADDING, currentY + 18f, metaPaint);
         if (formattedTags.length() > 0) {
             TextPaint tagPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-            tagPaint.setColor(0xFF2563EB);
+            tagPaint.setColor(theme.badgeTextColor);
             tagPaint.setTextSize(18f);
             canvas.drawText(formattedTags, HORIZONTAL_PADDING, currentY + 46f, tagPaint);
         }

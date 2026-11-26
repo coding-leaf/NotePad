@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 编辑器自定义顶栏、底部三态栏与二级面板尺寸 -->
+    <dimen name="editor_top_bar_height">52dp</dimen>
+    <dimen name="editor_quick_bar_height">48dp</dimen>
+    <dimen name="editor_dock_height">48dp</dimen>
+    <dimen name="editor_dock_radius">24dp</dimen>
+    <dimen name="editor_dock_elevation">6dp</dimen>
+    <dimen name="editor_dock_bottom_margin">16dp</dimen>
+    <dimen name="editor_body_bottom_safe_padding">96dp</dimen>
+    <dimen name="editor_panel_header_height">52dp</dimen>
+    <dimen name="editor_sheet_corner_radius">18dp</dimen>
+    <dimen name="editor_slash_popup_width">182dp</dimen>
+    <dimen name="editor_slash_popup_max_height">260dp</dimen>
+</resources>

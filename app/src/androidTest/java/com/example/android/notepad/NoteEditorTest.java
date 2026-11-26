@@ -39,6 +39,7 @@ import android.widget.EditText;
 import android.widget.PopupMenu;
 import android.widget.TextView;
 
+import com.example.android.notepad.util.PaperPatternHelper;
 import com.example.android.notepad.util.RichTextSpanHelper;
 
 import java.lang.reflect.InvocationHandler;
@@ -621,7 +622,12 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         assertNotNull(activity);
 
         assertEquals(View.GONE, activity.findViewById(R.id.editor_quick_bar).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.editor_floating_dock).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.editor_secondary_panel_container).getVisibility());
         assertEquals(View.GONE, activity.findViewById(R.id.btn_category_chip).getVisibility());
+        assertEquals(View.GONE, activity.findViewById(R.id.btn_editor_pin).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_editor_restore).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.btn_editor_delete_permanent).getVisibility());
         assertFalse(activity.findViewById(R.id.note_title).isFocusable());
         assertFalse(activity.findViewById(R.id.note).isFocusable());
 
@@ -1073,10 +1079,10 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                             btn.getBackground().isStateful());
                     assertTrue("Button " + btn.getId() + " must use stateful ColorStateList",
                             btn.getTextColors().isStateful());
-                    assertEquals("Button " + btn.getId() + " unselected text color must be #334155",
-                            0xFF334155, btn.getCurrentTextColor());
-                    assertEquals("Button " + btn.getId() + " selected state color must be #2563EB",
-                            0xFF2563EB, btn.getTextColors().getColorForState(
+                    assertEquals("Button " + btn.getId() + " unselected text color must be #555B66",
+                            0xFF555B66, btn.getCurrentTextColor());
+                    assertEquals("Button " + btn.getId() + " selected state color must be #1A1A1A",
+                            0xFF1A1A1A, btn.getTextColors().getColorForState(
                                     new int[] { android.R.attr.state_selected }, 0));
                 }
 
@@ -1085,8 +1091,8 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 // Toggle todo mode on current line
                 btnTodoToggle.performClick();
                 assertTrue("Todo button must be selected on todo line", btnTodoToggle.isSelected());
-                assertEquals("Todo button selected text color must be #2563EB",
-                        0xFF2563EB, btnTodoToggle.getCurrentTextColor());
+                assertEquals("Todo button selected text color must be #1A1A1A",
+                        0xFF1A1A1A, btnTodoToggle.getCurrentTextColor());
                 assertFalse("Todo button selected background must differ from unselected",
                         todoUnselectedBg == btnTodoToggle.getBackground().getCurrent());
                 assertFalse("Bullet button must remain unselected", btnBullet.isSelected());
@@ -1095,36 +1101,36 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 // Switch from todo mode to bullet list mode
                 btnBullet.performClick();
                 assertTrue("Bullet button must be selected on bullet line", btnBullet.isSelected());
-                assertEquals("Bullet button selected text color must be #2563EB",
-                        0xFF2563EB, btnBullet.getCurrentTextColor());
+                assertEquals("Bullet button selected text color must be #1A1A1A",
+                        0xFF1A1A1A, btnBullet.getCurrentTextColor());
                 assertFalse("Todo button must deselect when switched to bullet",
                         btnTodoToggle.isSelected());
-                assertEquals("Todo button unselected text color must revert to #334155",
-                        0xFF334155, btnTodoToggle.getCurrentTextColor());
+                assertEquals("Todo button unselected text color must revert to #555B66",
+                        0xFF555B66, btnTodoToggle.getCurrentTextColor());
                 assertFalse("Number button must remain unselected", btnNumber.isSelected());
 
                 // Switch from bullet list mode to numbered list mode
                 btnNumber.performClick();
                 assertTrue("Number button must be selected on numbered line", btnNumber.isSelected());
-                assertEquals("Number button selected text color must be #2563EB",
-                        0xFF2563EB, btnNumber.getCurrentTextColor());
+                assertEquals("Number button selected text color must be #1A1A1A",
+                        0xFF1A1A1A, btnNumber.getCurrentTextColor());
                 assertFalse("Bullet button must deselect when switched to numbered",
                         btnBullet.isSelected());
-                assertEquals("Bullet button unselected text color must revert to #334155",
-                        0xFF334155, btnBullet.getCurrentTextColor());
+                assertEquals("Bullet button unselected text color must revert to #555B66",
+                        0xFF555B66, btnBullet.getCurrentTextColor());
                 assertFalse("Todo button must remain unselected", btnTodoToggle.isSelected());
 
                 // Toggle numbered list off back to plain text
                 btnNumber.performClick();
                 assertFalse("Number button must deselect when toggled off", btnNumber.isSelected());
-                assertEquals("Number button unselected text color must revert to #334155",
-                        0xFF334155, btnNumber.getCurrentTextColor());
+                assertEquals("Number button unselected text color must revert to #555B66",
+                        0xFF555B66, btnNumber.getCurrentTextColor());
 
                 // One-shot divider action must never remain selected
                 btnDivider.performClick();
                 assertFalse("Divider button must never remain selected", btnDivider.isSelected());
-                assertEquals("Divider button text color must remain #334155",
-                        0xFF334155, btnDivider.getCurrentTextColor());
+                assertEquals("Divider button text color must remain #555B66",
+                        0xFF555B66, btnDivider.getCurrentTextColor());
                 assertFalse("Image button must remain unselected", btnImage.isSelected());
 
                 // Verify cursor navigation across multi-line mixed prefixes
@@ -1148,6 +1154,470 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 assertFalse(btnTodoToggle.isSelected());
                 assertFalse(btnBullet.isSelected());
                 assertTrue(btnNumber.isSelected());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 验证自定义浅色顶栏的上一步（撤销）与下一步（重做）按钮状态、正文与富文本样式回放。
+     */
+    public void testTopBarUndoRedoTextAndRichStyles() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final View btnUndo = activity.findViewById(R.id.btn_editor_undo);
+        final View btnRedo = activity.findViewById(R.id.btn_editor_redo);
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnBold = activity.findViewById(R.id.btn_format_bold);
+        assertNotNull(btnUndo);
+        assertNotNull(btnRedo);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                assertFalse("Initial undo must be disabled", btnUndo.isEnabled());
+                assertFalse("Initial redo must be disabled", btnRedo.isEnabled());
+
+                bodyEdit.requestFocus();
+                bodyEdit.setText("Hello Undo");
+                bodyEdit.setSelection(0, 5);
+                assertTrue("Undo must become enabled after typing", btnUndo.isEnabled());
+
+                // 应用加粗格式（结构化操作立即成对入栈）
+                btnBold.performClick();
+                assertRichSpanCoverage(bodyEdit.getText(), 0, 5,
+                        RichTextSpanHelper.RichBoldSpan.class, true,
+                        "Bold span must be applied before undo");
+
+                // 第 1 次撤销：回退加粗样式但保留文本
+                btnUndo.performClick();
+                assertEquals("Hello Undo", bodyEdit.getText().toString());
+                assertRichSpanCoverage(bodyEdit.getText(), 0, 5,
+                        RichTextSpanHelper.RichBoldSpan.class, false,
+                        "Bold span must be removed after first undo");
+                assertTrue("Redo must become enabled after undo", btnRedo.isEnabled());
+
+                // 第 2 次撤销：回退回初始空正文
+                btnUndo.performClick();
+                assertEquals("", bodyEdit.getText().toString());
+
+                // 连续重做 2 步：恢复文本与加粗样式
+                btnRedo.performClick();
+                assertEquals("Hello Undo", bodyEdit.getText().toString());
+                btnRedo.performClick();
+                assertEquals("Hello Undo", bodyEdit.getText().toString());
+                assertRichSpanCoverage(bodyEdit.getText(), 0, 5,
+                        RichTextSpanHelper.RichBoldSpan.class, true,
+                        "Bold span must be restored after redo");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 验证 H2 副标题（与 H1 互斥）、手控删除线（S）与清除格式按钮行为及 style_spans 持久化。
+     */
+    public void testSubheadingStrikethroughAndClearFormatting() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnH1 = activity.findViewById(R.id.btn_format_heading);
+        final View btnH2 = activity.findViewById(R.id.btn_format_subheading);
+        final View btnBody = activity.findViewById(R.id.btn_format_body);
+        final View btnStrike = activity.findViewById(R.id.btn_format_strike);
+        final View btnBold = activity.findViewById(R.id.btn_format_bold);
+        final View btnClear = activity.findViewById(R.id.btn_format_clear);
+        assertNotNull(btnH2);
+        assertNotNull(btnBody);
+        assertNotNull(btnStrike);
+        assertNotNull(btnClear);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.requestFocus();
+                bodyEdit.setText("Section Title\nStrike and Bold");
+
+                // 第 1 行先设 H1 再切 H2：两者必须互斥
+                bodyEdit.setSelection(0, 13);
+                btnH1.performClick();
+                assertTrue(btnH1.isSelected());
+                assertFalse(btnH2.isSelected());
+
+                btnH2.performClick();
+                assertFalse("H1 must turn off when H2 is applied", btnH1.isSelected());
+                assertTrue("H2 must be selected", btnH2.isSelected());
+                assertRichSpanCoverage(bodyEdit.getText(), 0, 13,
+                        RichTextSpanHelper.RichHeadingSpan.class, false,
+                        "H1 span must be removed when switched to H2");
+                assertRichSpanCoverage(bodyEdit.getText(), 0, 13,
+                        RichTextSpanHelper.RichSubheadingSpan.class, true,
+                        "H2 span must cover first line");
+
+                // 第 2 行施加删除线 + 粗体
+                bodyEdit.setSelection(14, 20);
+                btnStrike.performClick();
+                btnBold.performClick();
+                assertTrue(btnStrike.isSelected());
+                assertRichSpanCoverage(bodyEdit.getText(), 14, 20,
+                        RichTextSpanHelper.RichStrikethroughSpan.class, true,
+                        "RichStrikethroughSpan must cover 'Strike'");
+
+                String serialized = RichTextSpanHelper.serializeSpans(bodyEdit.getText());
+                assertTrue("Serialized JSON must contain H2", serialized.contains("\"H2\""));
+                assertTrue("Serialized JSON must contain S", serialized.contains("\"S\""));
+
+                // 选区一键清除格式
+                btnClear.performClick();
+                assertFalse(btnStrike.isSelected());
+                assertFalse(btnBold.isSelected());
+                assertRichSpanCoverage(bodyEdit.getText(), 14, 20,
+                        RichTextSpanHelper.RichStrikethroughSpan.class, false,
+                        "Clear format must remove RichStrikethroughSpan");
+                assertRichSpanCoverage(bodyEdit.getText(), 14, 20,
+                        RichTextSpanHelper.RichBoldSpan.class, false,
+                        "Clear format must remove RichBoldSpan");
+
+                // 回到第 1 行点“正文”按钮，清除 H2 恢复正文
+                bodyEdit.setSelection(2);
+                btnBody.performClick();
+                assertFalse(btnH2.isSelected());
+                assertTrue(btnBody.isSelected());
+                assertRichSpanCoverage(bodyEdit.getText(), 0, 13,
+                        RichTextSpanHelper.RichSubheadingSpan.class, false,
+                        "Body button must clear H2 span");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 验证底部严格三态互斥（态 1 悬浮胶囊 / 态 2 贴键盘一级条 / 态 3 独占式二级面板）及三大面板切换与关闭。
+     */
+    public void testBottomDualBarAndSecondaryPanelsSwitching() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final View floatingDock = activity.findViewById(R.id.editor_floating_dock);
+        final View quickBar = activity.findViewById(R.id.editor_quick_bar);
+        final View quickDivider = activity.findViewById(R.id.editor_quick_divider);
+        final View panelContainer = activity.findViewById(R.id.editor_secondary_panel_container);
+        final View panelFormat = activity.findViewById(R.id.editor_panel_format);
+        final View panelAppearance = activity.findViewById(R.id.editor_panel_appearance);
+        final View panelInsert = activity.findViewById(R.id.editor_panel_insert);
+        final View btnDockFormat = activity.findViewById(R.id.btn_dock_format);
+        final View btnDockAppearance = activity.findViewById(R.id.btn_dock_appearance);
+        final View btnDockInsert = activity.findViewById(R.id.btn_dock_insert);
+        final View btnPanelClose = activity.findViewById(R.id.btn_editor_panel_close);
+        final View btnDone = activity.findViewById(R.id.btn_editor_done);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                // 态 1 空闲态（键盘未弹出、无面板）：仅悬浮胶囊可见，通栏/分隔线/二级面板全为 GONE
+                assertEquals(View.VISIBLE, floatingDock.getVisibility());
+                assertEquals(View.GONE, quickBar.getVisibility());
+                assertEquals(View.GONE, quickDivider.getVisibility());
+                assertEquals(View.GONE, panelContainer.getVisibility());
+
+                // 点击悬浮胶囊“格式” -> 态 3 独占格式面板，悬浮胶囊与贴键盘一级条必须同时 GONE
+                btnDockFormat.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.FORMAT, activity.getActivePanelMode());
+                assertEquals(View.GONE, floatingDock.getVisibility());
+                assertEquals(View.GONE, quickBar.getVisibility());
+                assertEquals(View.GONE, quickDivider.getVisibility());
+                assertEquals(View.VISIBLE, panelContainer.getVisibility());
+                assertEquals(android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        panelContainer.getLayoutParams().height);
+                assertEquals(View.VISIBLE, panelFormat.getVisibility());
+                assertEquals(View.GONE, panelAppearance.getVisibility());
+                assertEquals(View.GONE, panelInsert.getVisibility());
+                assertEquals(View.VISIBLE, btnDone.getVisibility());
+
+                // 关闭格式面板回到态 1 -> 点外观入口切至外观面板
+                btnPanelClose.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.NONE, activity.getActivePanelMode());
+                assertEquals(View.VISIBLE, floatingDock.getVisibility());
+                assertEquals(View.GONE, panelContainer.getVisibility());
+
+                btnDockAppearance.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.APPEARANCE, activity.getActivePanelMode());
+                assertEquals(View.GONE, floatingDock.getVisibility());
+                assertEquals(View.GONE, quickBar.getVisibility());
+                assertEquals(View.GONE, panelFormat.getVisibility());
+                assertEquals(View.VISIBLE, panelAppearance.getVisibility());
+
+                // 关闭外观面板回到态 1 -> 点添加入口切至 + 添加面板
+                btnPanelClose.performClick();
+                btnDockInsert.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.INSERT, activity.getActivePanelMode());
+                assertEquals(View.GONE, floatingDock.getVisibility());
+                assertEquals(View.GONE, quickBar.getVisibility());
+                assertEquals(View.GONE, panelAppearance.getVisibility());
+                assertEquals(View.VISIBLE, panelInsert.getVisibility());
+
+                // 点击面板右上角关闭按钮 -> 收起面板恢复态 1 悬浮胶囊
+                btnPanelClose.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.NONE, activity.getActivePanelMode());
+                assertEquals(View.GONE, panelContainer.getVisibility());
+                assertEquals(View.GONE, quickBar.getVisibility());
+                assertEquals(View.VISIBLE, floatingDock.getVisibility());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 验证 H3 小标题、注释块（QT）互斥切换、居中/右对齐（AC/AR，严格 SPAN_EXCLUSIVE_EXCLUSIVE）
+     * 及其 JSON 序列化回放、清除格式与撤销/重做。
+     */
+    public void testSmallHeadingQuoteAndAlignmentMutualExclusionAndPersistence() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnH1 = activity.findViewById(R.id.btn_format_heading);
+        final View btnH3 = activity.findViewById(R.id.btn_format_h3);
+        final View btnQuote = activity.findViewById(R.id.btn_format_quote);
+        final View btnBody = activity.findViewById(R.id.btn_format_body);
+        final View btnAlignLeft = activity.findViewById(R.id.btn_align_left);
+        final View btnAlignCenter = activity.findViewById(R.id.btn_align_center);
+        final View btnAlignRight = activity.findViewById(R.id.btn_align_right);
+        final View btnClear = activity.findViewById(R.id.btn_format_clear);
+        final View btnUndo = activity.findViewById(R.id.btn_editor_undo);
+        final View btnRedo = activity.findViewById(R.id.btn_editor_redo);
+
+        assertNotNull(btnH3);
+        assertNotNull(btnQuote);
+        assertNotNull(btnAlignLeft);
+        assertNotNull(btnAlignCenter);
+        assertNotNull(btnAlignRight);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.requestFocus();
+                bodyEdit.setText("Small Heading Line\nQuote Block Line\nAligned Line");
+
+                // 第 1 行：H1 -> H3 互斥切换
+                bodyEdit.setSelection(2);
+                btnH1.performClick();
+                assertTrue(btnH1.isSelected());
+                btnH3.performClick();
+                assertFalse("H1 must turn off when H3 is enabled", btnH1.isSelected());
+                assertTrue("H3 must be selected", btnH3.isSelected());
+                assertTrue(RichTextSpanHelper.isBlockStyleOnLine(
+                        bodyEdit.getText(), 0, 18, RichTextSpanHelper.TYPE_SMALL_HEADING));
+                assertRichSpanCoverage(bodyEdit.getText(), 0, 18,
+                        RichTextSpanHelper.RichSmallHeadingSpan.class, true,
+                        "H3 span must cover first line");
+
+                // 第 2 行：注释块（QT）并与 H3 互斥
+                bodyEdit.setSelection(22);
+                btnH3.performClick();
+                assertTrue(btnH3.isSelected());
+                btnQuote.performClick();
+                assertFalse("H3 must turn off when QT is enabled", btnH3.isSelected());
+                assertTrue("Quote button must be selected", btnQuote.isSelected());
+                assertRichSpanCoverage(bodyEdit.getText(), 19, 35,
+                        RichTextSpanHelper.RichQuoteSpan.class, true,
+                        "Quote span must cover second line");
+                assertRichSpanCoverage(bodyEdit.getText(), 19, 35,
+                        RichTextSpanHelper.RichSmallHeadingSpan.class, false,
+                        "H3 span must be cleared when switched to QT");
+
+                // 第 3 行：居中对齐（AC）与右对齐（AR）互斥，且严禁 SPAN_PARAGRAPH
+                bodyEdit.setSelection(40);
+                assertTrue("Default alignment must be left", btnAlignLeft.isSelected());
+                btnAlignCenter.performClick();
+                assertTrue(btnAlignCenter.isSelected());
+                assertFalse(btnAlignLeft.isSelected());
+                assertFalse(btnAlignRight.isSelected());
+                RichTextSpanHelper.RichAlignCenterSpan[] centerSpans = bodyEdit.getText().getSpans(
+                        36, 48, RichTextSpanHelper.RichAlignCenterSpan.class);
+                assertEquals(1, centerSpans.length);
+                assertEquals(android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                        bodyEdit.getText().getSpanFlags(centerSpans[0])
+                                & android.text.Spanned.SPAN_POINT_MARK_MASK);
+
+                btnAlignRight.performClick();
+                assertTrue(btnAlignRight.isSelected());
+                assertFalse(btnAlignCenter.isSelected());
+                assertRichSpanCoverage(bodyEdit.getText(), 36, 48,
+                        RichTextSpanHelper.RichAlignCenterSpan.class, false,
+                        "AC must be removed when AR is enabled");
+                assertRichSpanCoverage(bodyEdit.getText(), 36, 48,
+                        RichTextSpanHelper.RichAlignRightSpan.class, true,
+                        "AR must cover third line");
+
+                // 序列化与回放校验
+                String json = RichTextSpanHelper.serializeSpans(bodyEdit.getText());
+                assertTrue("Serialized JSON must contain H3", json.contains("\"H3\""));
+                assertTrue("Serialized JSON must contain QT", json.contains("\"QT\""));
+                assertTrue("Serialized JSON must contain AR", json.contains("\"AR\""));
+
+                android.text.SpannableStringBuilder replay =
+                        new android.text.SpannableStringBuilder(bodyEdit.getText().toString());
+                RichTextSpanHelper.applySpans(replay, json);
+                assertTrue(RichTextSpanHelper.hasStyleAt(replay, 2, RichTextSpanHelper.TYPE_SMALL_HEADING));
+                assertTrue(RichTextSpanHelper.hasStyleAt(replay, 22, RichTextSpanHelper.TYPE_QUOTE));
+                assertTrue(RichTextSpanHelper.hasStyleAt(replay, 40, RichTextSpanHelper.TYPE_ALIGN_RIGHT));
+
+                // 点击左对齐清除 AR，再验证撤销/重做可还原
+                btnAlignLeft.performClick();
+                assertTrue(btnAlignLeft.isSelected());
+                assertFalse(btnAlignRight.isSelected());
+                btnUndo.performClick();
+                assertTrue("Undo must restore AR",
+                        RichTextSpanHelper.hasStyleAt(bodyEdit.getText(), 40,
+                                RichTextSpanHelper.TYPE_ALIGN_RIGHT));
+                btnRedo.performClick();
+                assertFalse("Redo must re-apply left align",
+                        RichTextSpanHelper.hasStyleAt(bodyEdit.getText(), 40,
+                                RichTextSpanHelper.TYPE_ALIGN_RIGHT));
+
+                // 清除格式与恢复正文
+                bodyEdit.setSelection(22);
+                btnClear.performClick();
+                assertFalse("Clear formatting must strip QT", btnQuote.isSelected());
+                assertTrue("Body tab must select after clearing QT", btnBody.isSelected());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 验证光标正上方锚定 [ / ] 斜杠快捷菜单：含完整 12 项、不打开底部格式面板、点击即生效并自动收起。
+     */
+    public void testCursorAnchoredSlashMenuItemsAndActions() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                bodyEdit.requestFocus();
+                bodyEdit.setText("First line\nSecond line for slash menu");
+                bodyEdit.setSelection(15);
+
+                activity.showParagraphPopup();
+                assertTrue("Slash popup must be showing", activity.isParagraphPopupShowing());
+                assertEquals("Slash popup must not open bottom format panel",
+                        NoteEditor.BottomPanelMode.NONE, activity.getActivePanelMode());
+
+                View popupRoot = activity.getParagraphPopupContentView();
+                assertNotNull(popupRoot);
+                android.view.ViewGroup scroll = (android.view.ViewGroup) ((android.view.ViewGroup) popupRoot).getChildAt(0);
+                android.view.ViewGroup list = (android.view.ViewGroup) scroll.getChildAt(0);
+                assertEquals("Slash popup must contain 12 OPPO menu items", 12, list.getChildCount());
+
+                // 点击第 3 项（H3 小标题）-> 立即生效并自动收起
+                list.getChildAt(2).performClick();
+                assertFalse("Slash popup must dismiss after item click", activity.isParagraphPopupShowing());
+                assertTrue("Clicking H3 row must apply H3 span",
+                        RichTextSpanHelper.isBlockStyleOnLine(
+                                bodyEdit.getText(), 11, 37, RichTextSpanHelper.TYPE_SMALL_HEADING));
+
+                // 再次弹出点击第 5 项（注释 QT）
+                activity.showParagraphPopup();
+                assertTrue(activity.isParagraphPopupShowing());
+                View popupRoot2 = activity.getParagraphPopupContentView();
+                android.view.ViewGroup list2 = (android.view.ViewGroup)
+                        ((android.view.ViewGroup) ((android.view.ViewGroup) popupRoot2).getChildAt(0)).getChildAt(0);
+                list2.getChildAt(4).performClick();
+                assertFalse(activity.isParagraphPopupShowing());
+                assertTrue("Clicking quote row must apply QT span",
+                        RichTextSpanHelper.isBlockStyleOnLine(
+                                bodyEdit.getText(), 11, 37, RichTextSpanHelper.TYPE_QUOTE));
+
+                // 再次弹出点击第 10 项（居中对齐 AC）
+                activity.showParagraphPopup();
+                View popupRoot3 = activity.getParagraphPopupContentView();
+                android.view.ViewGroup list3 = (android.view.ViewGroup)
+                        ((android.view.ViewGroup) ((android.view.ViewGroup) popupRoot3).getChildAt(0)).getChildAt(0);
+                list3.getChildAt(9).performClick();
+                assertFalse(activity.isParagraphPopupShowing());
+                assertTrue("Clicking center align row must apply AC span",
+                        RichTextSpanHelper.isBlockStyleOnLine(
+                                bodyEdit.getText(), 11, 37, RichTextSpanHelper.TYPE_ALIGN_CENTER));
+
+                // 再次弹出后切二级面板 -> 斜杠菜单自动收起
+                activity.showParagraphPopup();
+                assertTrue(activity.isParagraphPopupShowing());
+                activity.openSecondaryPanel(NoteEditor.BottomPanelMode.FORMAT);
+                assertFalse("Opening secondary panel must dismiss slash popup",
+                        activity.isParagraphPopupShowing());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 验证编辑区三种信纸底纹（无纹 / 横线 / 点阵）切换与 SharedPreferences 持久化。
+     */
+    public void testPaperPatternSelectionAndPersistence() throws Throwable {
+        Context targetCtx = getInstrumentation().getTargetContext();
+        PaperPatternHelper.setPaperPattern(targetCtx, PaperPatternHelper.PATTERN_PLAIN);
+
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final NoteEditor.LinedEditText linedEdit =
+                (NoteEditor.LinedEditText) activity.findViewById(R.id.note);
+        final View btnPlain = activity.findViewById(R.id.btn_pattern_plain);
+        final View btnLined = activity.findViewById(R.id.btn_pattern_lined);
+        final View btnDots = activity.findViewById(R.id.btn_pattern_dots);
+        assertNotNull(linedEdit);
+        assertNotNull(btnPlain);
+        assertNotNull(btnLined);
+        assertNotNull(btnDots);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                assertEquals(PaperPatternHelper.PATTERN_PLAIN, linedEdit.getPaperPattern());
+                assertTrue(btnPlain.isSelected());
+
+                btnLined.performClick();
+                assertEquals(PaperPatternHelper.PATTERN_LINED, linedEdit.getPaperPattern());
+                assertEquals(PaperPatternHelper.PATTERN_LINED,
+                        PaperPatternHelper.getPaperPattern(activity));
+                assertTrue(btnLined.isSelected());
+                assertFalse(btnPlain.isSelected());
+
+                btnDots.performClick();
+                assertEquals(PaperPatternHelper.PATTERN_DOTS, linedEdit.getPaperPattern());
+                assertEquals(PaperPatternHelper.PATTERN_DOTS,
+                        PaperPatternHelper.getPaperPattern(activity));
+                assertTrue(btnDots.isSelected());
+                assertFalse(btnLined.isSelected());
+
+                // 恢复默认无纹以免污染后续测试状态
+                btnPlain.performClick();
+                assertEquals(PaperPatternHelper.PATTERN_PLAIN,
+                        PaperPatternHelper.getPaperPattern(activity));
             }
         });
         getInstrumentation().waitForIdleSync();
