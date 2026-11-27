@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/11-27-readme-alignment/prd.md", "reason": "Check README structure, 5-part formula per section, 4 red-line constraints, and screenshot verification"}
+{"file": ".trellis/tasks/11-27-readme-alignment/design.md", "reason": "Verify exact snippet line counts (15-30 lines), file attributions, and 9 target screenshots"}
+{"file": ".trellis/tasks/11-27-readme-alignment/implement.md", "reason": "Verify execution steps and quality gate commands"}
+{"file": ".trellis/tasks/11-27-readme-alignment/research/codebase-modifications-audit.md", "reason": "Cross-check all file references, database columns, and code snippets against actual workspace source"}

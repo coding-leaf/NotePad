@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Pure Android Platform SDK baseline, API 23+ rules, Chinese Javadoc & comment standards, and Gradle gates"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Package layout and helper/widget placement conventions"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "ContentProvider contract and TagHelper SQLite query rules"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Forbidden/required patterns, code quality and JUnit 3 test practices"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Avoid duplicating paper dialog styling across Activities and Widgets"}
+{"file": ".trellis/tasks/11-26-ui-ux-perf-audit/research/emoji-and-style-audit.md", "reason": "Exact inventory of all 27 residual emojis, CategoryPickerDialog clipping bug, and global style inconsistencies"}
+{"file": ".trellis/tasks/11-26-ui-ux-perf-audit/research/tag-filter-logic.md", "reason": "Exact NotesList/TagHelper filter mechanics and edge cases for Plan A1"}
+{"file": ".trellis/tasks/11-26-ui-ux-perf-audit/research/editor-format-cursor.md", "reason": "Root causes and setShowSoftInputOnFocus trap for editor format cursor tracking"}
+{"file": ".trellis/tasks/11-26-ui-ux-perf-audit/research/perf-and-emulator.md", "reason": "Confirmed C1-C5 app performance hot paths with exact file/line references"}

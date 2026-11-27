@@ -113,6 +113,25 @@ On Android 15/16 (`targetSdk >= 35`), Edge-to-Edge is enforced by the system. Al
   - `CardColorHelper.getAllThemes()` is the single source of truth for the 6 paper/card themes (`NotePad.Notes.COLOR_*` including `COLOR_MIST_LAVENDER`), consumed uniformly by `NotesList`, `NoteEditor`, `NoteCardRenderer`, and `RandomWalkDialog`. Always use `RippleDrawable` + `elevation` + `ViewOutlineProvider.BACKGROUND`, and normalize unknown/legacy colors via `CardColorHelper.normalizeColor()`.
   - `NoteEditor` enforces **strict 3-state mutual exclusion** at the bottom: (1) Idle -> centered `editor_floating_dock` only; (2) IME active -> full-width `editor_quick_bar` only (tapping `[ / ]` anchors a scrollable slash-command `PopupWindow` directly above the cursor text via `EditText.getLayout()`, clamping height so it never occludes the cursor line and flipping below only when top space is insufficient); (3) Secondary panel (`FORMAT` / `APPEARANCE` / `INSERT`) -> `editor_secondary_panel_container` (`wrap_content`, zero clipping) ONLY, with `editor_quick_bar`, `editor_floating_dock`, and slash popup all hidden/dismissed.
 
+### 2.10 Paper Dialog Styling, Non-Modal Format Cursor Sync & Main-Thread Hot-Path Contracts
+1. **Paper Dialog Helper & `InsetDrawable` Padding Gotcha**:
+   - All native `AlertDialog` instances (`NotesList`, `NoteEditor`, `CategoryPickerDialog`, `NotebookHubDialog`, `NoteShareHelper`) must call `PaperDialogHelper.applyPaperStyle(dialog, context[, destructivePositive])` **after** `dialog.show()`, and use `PaperDialogHelper.createPaperEditText(...)` for dialog inputs.
+   - **Wrong**: Calling `view.setPadding(12dp, 6dp, 12dp, 6dp)` *before* `view.setBackground(new InsetDrawable(bg, 0, 6dp, 0, 6dp))` — Android overwrites the view's padding with `InsetDrawable`'s `(0, 6dp, 0, 6dp)`, collapsing horizontal padding to `0px`.
+   - **Correct**: Apply `setBackground(RippleDrawable / GradientDrawable)` first and call `setPadding(...)` afterward without an `InsetDrawable` that zeroes horizontal insets.
+   - Never add decorative Unicode emojis to `strings.xml`, `CategoryPickerDialog`, or `NoteCardRenderer`; only preserve functional todo markers `☐` (`\u2610`) and `☑` (`\u2611`).
+2. **Plan A1 Category/Tag Filter Decoupling (`NotesList` + `TagHelper`)**:
+   - `category_chips_container` renders notebook category chips only; `#tag` filtering lives in the fixed right-end trigger (`btn_tag_filter_container` / `btn_tag_filter` / `btn_clear_tag_filter`) backed by a paper-ink `PopupWindow` (dismissed in `onPause()`/`onDestroy()`).
+   - `TagHelper.queryDistinctTags(ContentResolver, String categoryFilter)` must filter active notes with `(status IS NULL OR status = 0)` (`null` = all active, `""` = uncategorized, non-empty = exact category).
+   - `NotesList.onSaveInstanceState` must persist `mCurrentCategory` with a boolean sentinel (`STATE_HAS_CURRENT_CATEGORY`) so `null` (all notes) and `""` (uncategorized) round-trip distinctly.
+3. **Non-Modal Format Panel Cursor Sync (`NoteEditor`, API 23+)**:
+   - While `mActivePanel == BottomPanelMode.FORMAT` (and note is editable), centralize `mText.setShowSoftInputOnFocus(false)` inside `updateEditorSoftInputPolicy()` and do not close the format panel on body tap, so tapping or dragging selection handles updates format button states live without summoning the IME.
+   - **Mandatory invariant**: Every exit path (`closeSecondaryPanel`, panel `X`, back key/gesture, panel switch, IME show, title tap, read-only, `onPause`) must restore `mText.setShowSoftInputOnFocus(true)` so subsequent taps on `mText` reopen the soft keyboard.
+   - Multi-line block/list checks (`RichTextSpanHelper.isBlockStyleOnLine`, `TodoHelper.isLine*(text, start, end)`) must evaluate all covered non-empty lines while skipping `\n` boundaries; `syncFormatButtonStates()` must reset all buttons when `mTitleText.hasFocus()`.
+4. **Main-Thread Hot-Path & Lifecycle Hygiene**:
+   - **Lazy Undo Debounce**: Never pass eager `captureEditorSnapshot()` into debounced `EditorUndoManager.scheduleTypingCommit(...)` (Java evaluates arguments before debounce, causing full Span JSON serialization on every keystroke). Pass a `SnapshotProvider` callback, flush pending commits via `flushPendingTypingCommit()` before `undo()`, `redo()`, explicit formatting actions, and `onPause()`, and clear callbacks in `onDestroy()`.
+   - **Localized Typing Work**: Use `TodoHelper.applyTodoCompletedSpans(editable, start, end)` in `TextWatcher`, narrow `RichTextSpanHelper.isStyleActive()` to the local cursor/line range, skip hidden format-panel button refreshes during plain typing, and dedup `setPadding` via `setPaddingIfChanged(...)` in `UiInsetsHelper.applyEditorRootInsets()`.
+   - **`BitmapShader` & Test Lifecycle**: In `LinedEditText.onDetachedFromWindow()`, null both `mDotTileBitmap` and `mDotShader` when recycling so re-attach safely recreates the tile. In `NoteEditorTest.tearDown()`, await `mLaunchedActivity.isDestroyed()` to prevent delayed `onPause()` writes from racing the next test's fresh SQLite row `_id=1`.
+
 ---
 
 ## 3. Testing Requirements

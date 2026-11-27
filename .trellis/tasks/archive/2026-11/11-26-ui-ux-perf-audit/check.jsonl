@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Verify zero external dependencies, API 23+ compatibility, strings.xml discipline, and Chinese Javadocs"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Verify quality checklist and JUnit 3 instrumentation test completeness"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Verify UI, TagHelper/Provider query, and Editor state consistency across layers"}
+{"file": ".trellis/tasks/11-26-ui-ux-perf-audit/research/emoji-and-style-audit.md", "reason": "Verify all 27 decorative emojis removed while preserving functional todo symbols and all blue leaks fixed"}
+{"file": ".trellis/tasks/11-26-ui-ux-perf-audit/research/editor-format-cursor.md", "reason": "Verify setShowSoftInputOnFocus(true) is restored on every exit path and highlight/title/multiline bugs are fixed"}
+{"file": ".trellis/tasks/11-26-ui-ux-perf-audit/research/perf-and-emulator.md", "reason": "Verify C1-C5 hot paths (lazy undo snapshot, insets dedup, ViewHolder, search debounce, dot shader)"}

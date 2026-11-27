@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Verify technical baseline (AGP 8.13.2, compileSdk 37 / minSdk 23 / targetSdk 36, pure Android SDK, verification commands)"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "Verify Schema v6 table columns, lossless migration, and openFile share_image URI contract"}
+{"file": ".trellis/tasks/11-27-readme-alignment/research/codebase-modifications-audit.md", "reason": "Complete codebase audit with exact file names, line numbers, core snippets, and feature boundaries"}
+{"file": ".trellis/tasks/11-27-readme-alignment/design.md", "reason": "Section-by-section 5-part formula mapping, exact 15-30 line code snippet locations, and emulator screenshot specification"}
+{"file": ".trellis/tasks/11-27-readme-alignment/implement.md", "reason": "Step-by-step execution plan for emulator demo data seeding, screenshot capture, README writing, and verification"}
