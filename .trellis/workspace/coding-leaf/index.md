@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 12
-- **Last Active**: 2026-11-26
+- **Total Sessions**: 13
+- **Last Active**: 2026-11-27
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~280 | Active |
+| `journal-1.md` | ~303 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 13 | 2026-11-27 | README Alignment, Emulator Screenshots, and Paper-Ink UI/Perf Polish | `99764a5`, `ec1c8d7` | `main` |
 | 12 | 2026-11-26 | 侧边栏分类显示、卡片美化与OPPO便签风格编辑器重构 | `064307c` | `main` |
 | 11 | 2026-11-25 | Modernize Screen Adaptation, Collapsible Category Drawer & Preset Picker | `893cc90`, `498366c` | `main` |
 | 10 | 2026-11-16 | 修复编辑器快捷栏按钮常亮与行模式状态同步 | `b2b2979` | `main` |

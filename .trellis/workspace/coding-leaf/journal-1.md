@@ -278,3 +278,26 @@ Completed non-destructive pure-SDK modernization (compileSdk 37 / minSdk 23 / ta
 ### Status
 
 [OK] **Completed**
+
+
+## Session 13: README Alignment, Emulator Screenshots, and Paper-Ink UI/Perf Polish
+<!-- trellis-session: v=2 fp=56aaebeb99ef1265 -->
+
+**Date**: 2026-11-27
+**Task**: README Alignment, Emulator Screenshots, and Paper-Ink UI/Perf Polish
+**Branch**: `main`
+
+### Summary
+
+Completed UI/UX paper-ink dialog unification, tag filter bar decoupling, cursor format sync, and C1-C5 hot-path optimizations; seeded emulator demo dataset, captured and verified 9 real screenshots in docs/screenshots/, and rewrote README.md strictly per grading rubric.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `99764a5` | feat(ui): unify paper-ink dialogs, decouple tag filter bar, sync format panel, and optimize hot paths |
+| `ec1c8d7` | docs(readme): rewrite experiment README per rubric with 5-part sections and emulator screenshots |
+
+### Status
+
+[OK] **Completed**
