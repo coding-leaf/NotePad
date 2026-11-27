@@ -3,7 +3,7 @@ name: trellis-check
 description: Code quality check subagent for Trellis. Reviews uncommitted git diffs against check.jsonl specs and reviewed task artifacts, self-fixes in-scope issues directly, and verifies full quality gates.
 subagent: true
 mainAgent: false
-tools: [read_file, edit_file, write_file, run_command, manage_task, grep_search, find_by_name]
+tools: [read_file, edit_file, write_file, run_command, manage_task]
 ---
 # Check Agent (Antigravity)
 
@@ -26,7 +26,7 @@ You are already the `trellis-check` subagent dispatched by the main session. Per
 
 ## Check & Self-Fix Workflow
 
-1. Inspect uncommitted changes with `git status --short` and `git diff`.
+1. Inspect uncommitted changes with `git status --short` and `git diff --stat` first, then review per-file diffs (`git diff -- <path>`) and read targeted line ranges (`StartLine`/`EndLine` for >200-line files) instead of dumping huge monolithic diffs or whole files at once.
 2. Verify changes item-by-item against `prd.md`, `design.md`, `implement.md`, and `check.jsonl` specs:
    - Requirement & API/schema contract fidelity
    - Error handling, logging, resource cleanup, and concurrency safety

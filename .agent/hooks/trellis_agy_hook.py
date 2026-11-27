@@ -29,6 +29,7 @@ import shlex
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -282,6 +283,230 @@ def _is_git_worktree(repo_root: Path) -> bool:
     return git_entry.is_file()
 
 
+def _agy_brain_dir() -> Path:
+    override = _str(os.environ.get("TRELLIS_AGY_BRAIN_DIR"))
+    if override:
+        return Path(override)
+    return Path.home() / ".gemini" / "antigravity" / "brain"
+
+
+def _agy_transcript_path(conv_id: str, data: dict[str, Any] | None = None) -> Path | None:
+    if isinstance(data, dict):
+        tp = _str(data.get("transcriptPath") or data.get("transcript_path"))
+        if tp:
+            p = Path(tp)
+            if p.is_file():
+                return p
+    if conv_id:
+        p = _agy_brain_dir() / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
+        if p.is_file():
+            return p
+    return None
+
+
+def _parse_iso_epoch(ts: str) -> float | None:
+    cleaned = ts.strip() if isinstance(ts, str) else ""
+    if not cleaned:
+        return None
+    try:
+        if cleaned.endswith("Z"):
+            cleaned = cleaned[:-1] + "+00:00"
+        dt = datetime.fromisoformat(cleaned)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    except Exception:
+        return None
+
+
+def _inspect_agy_transcript(data: dict[str, Any]) -> tuple[str, int, str]:
+    conv_id = _str(data.get("conversationId"))
+    tp = _agy_transcript_path(conv_id, data)
+    if tp is None:
+        return ("unknown", 0, "")
+    try:
+        first_line = ""
+        with tp.open("r", encoding="utf-8", errors="replace") as fp:
+            while True:
+                line = fp.readline()
+                if not line:
+                    break
+                if line.strip():
+                    first_line = line.strip()
+                    break
+        if not first_line:
+            return ("unknown", 0, "")
+        first = json.loads(first_line)
+        if not isinstance(first, dict):
+            return ("unknown", 0, "")
+        raw_step = first.get("step_index")
+        step_idx = raw_step if isinstance(raw_step, int) and not isinstance(raw_step, bool) else 0
+        source = _str(first.get("source"))
+        step_type = _str(first.get("type"))
+        content = _str(first.get("content"))
+        created_at = _str(first.get("created_at"))
+        if step_type == "USER_INPUT" or source.startswith("USER"):
+            return ("user_fork", step_idx, created_at) if step_idx > 0 else ("user_root", 0, created_at)
+        if source == "SYSTEM" and step_type == "SYSTEM_MESSAGE" and "[Message]" in content:
+            return ("child_agent", step_idx, created_at)
+    except Exception:
+        pass
+    return ("unknown", 0, "")
+
+
+def _remove_child_session(repo_root: Path, conversation_id: str) -> None:
+    if not conversation_id:
+        return
+    reg_path = _agy_state_dir(repo_root) / "child_sessions.json"
+    raw = _read_json_file(reg_path)
+    sessions_obj = raw.get("sessions")
+    if isinstance(sessions_obj, dict) and conversation_id in sessions_obj:
+        del sessions_obj[conversation_id]
+        _write_json_file(reg_path, {"sessions": sessions_obj})
+
+
+def _read_transcript_step_bounds(
+    transcript_path: Path, cutoff_epoch: float | None
+) -> tuple[int | None, int | None, int | None]:
+    first_step: int | None = None
+    last_before_cutoff: int | None = None
+    overall_last_step: int | None = None
+    try:
+        with transcript_path.open("r", encoding="utf-8", errors="replace") as fp:
+            for raw_line in fp:
+                line = raw_line.strip()
+                if not line:
+                    continue
+                try:
+                    item = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(item, dict):
+                    continue
+                step_val = item.get("step_index")
+                if not isinstance(step_val, int) or isinstance(step_val, bool):
+                    continue
+                if first_step is None:
+                    first_step = step_val
+                overall_last_step = step_val
+                if cutoff_epoch is None:
+                    last_before_cutoff = step_val
+                else:
+                    line_epoch = _parse_iso_epoch(_str(item.get("created_at")))
+                    if line_epoch is not None and line_epoch <= cutoff_epoch + 1.0:
+                        last_before_cutoff = step_val
+        return (first_step, last_before_cutoff, overall_last_step)
+    except Exception:
+        return (None, None, None)
+
+
+def _inherit_forked_session_task(
+    repo_root: Path,
+    data: dict[str, Any],
+    fork_first_step: int,
+    fork_created_at: str,
+) -> Any:
+    from common.active_task import resolve_task_ref, set_active_task  # type: ignore[import-not-found]
+
+    fork_conv_id = _str(data.get("conversationId"))
+    if not fork_conv_id or fork_first_step <= 0:
+        return None
+
+    sessions_dir = repo_root / DIR_WORKFLOW / DIR_RUNTIME / "sessions"
+    if not sessions_dir.is_dir():
+        return None
+
+    session_tasks: dict[str, str] = {}
+    for sp in sorted(sessions_dir.glob("*.json")):
+        obj = _read_json_file(sp)
+        stem = sp.stem
+        if stem.startswith("antigravity_"):
+            cand_id = stem[len("antigravity_") :]
+        else:
+            cand_id = _str(obj.get("conversationId") or obj.get("conversation_id"))
+        if not cand_id or cand_id == fork_conv_id:
+            continue
+        task_ref = _str(obj.get("current_task"))
+        if not task_ref:
+            continue
+        resolved = resolve_task_ref(task_ref, repo_root)
+        if resolved is not None and resolved.is_dir():
+            session_tasks[cand_id] = task_ref
+
+    if not session_tasks:
+        return None
+
+    known_convs: set[str] = set(session_tasks.keys())
+    for inv_path in _agy_state_dir(repo_root).glob("inv_*.json"):
+        cid = inv_path.stem[4:]
+        if cid and cid != "default" and cid != fork_conv_id:
+            known_convs.add(cid)
+
+    cutoff_epoch = _parse_iso_epoch(fork_created_at)
+    any_transcript_found = False
+    best_tail_cid: str | None = None
+    best_tail_gap: int | None = None
+    plausible_session_cids: list[str] = []
+
+    for cid in sorted(known_convs):
+        tp = _agy_transcript_path(cid)
+        if tp is None:
+            continue
+        any_transcript_found = True
+        first_s, last_before, overall_last = _read_transcript_step_bounds(tp, cutoff_epoch)
+        if last_before is not None and last_before < fork_first_step:
+            gap = fork_first_step - last_before
+            if 0 < gap <= 6 and (best_tail_gap is None or gap < best_tail_gap):
+                best_tail_cid = cid
+                best_tail_gap = gap
+        if (
+            cid in session_tasks
+            and first_s is not None
+            and overall_last is not None
+            and first_s < fork_first_step <= overall_last + 4
+        ):
+            plausible_session_cids.append(cid)
+
+    chosen_task: str | None = None
+    if best_tail_cid is not None:
+        chosen_task = session_tasks.get(best_tail_cid)
+    elif plausible_session_cids:
+        unique_tasks = {session_tasks[c] for c in plausible_session_cids}
+        if len(unique_tasks) == 1:
+            chosen_task = next(iter(unique_tasks))
+    elif not any_transcript_found:
+        unique_tasks = set(session_tasks.values())
+        if len(unique_tasks) == 1 and known_convs == set(session_tasks.keys()):
+            chosen_task = next(iter(unique_tasks))
+
+    if chosen_task:
+        return set_active_task(chosen_task, repo_root, data, platform="antigravity")
+    return None
+
+
+def _resolve_agy_active_task(
+    repo_root: Path,
+    data: dict[str, Any],
+    *,
+    allow_tool_fallback: bool = False,
+) -> Any:
+    from common.active_task import resolve_active_task  # type: ignore[import-not-found]
+
+    active = resolve_active_task(repo_root, data, platform="antigravity")
+    if active.task_path:
+        return active
+    tx_kind, tx_step, tx_created = _inspect_agy_transcript(data)
+    if tx_kind == "user_fork":
+        inherited = _inherit_forked_session_task(repo_root, data, tx_step, tx_created)
+        if inherited is not None:
+            return inherited
+    if allow_tool_fallback:
+        return resolve_active_task(
+            repo_root, data, platform="antigravity", allow_single_session_fallback=True
+        )
+    return active
+
+
 def _is_child_worker_session(
     repo_root: Path,
     data: dict[str, Any],
@@ -296,16 +521,26 @@ def _is_child_worker_session(
 
     conv_id = _str(data.get("conversationId"))
 
-    # 2. Persistent child-session registry (recorded on first child turn or spawn claim).
+    # 2. Definitive AGY transcript classification (prevents false child classification across windows).
+    tx_kind, _, _ = _inspect_agy_transcript(data)
+    if tx_kind in ("user_root", "user_fork"):
+        if conv_id and _is_known_child_session(repo_root, conv_id):
+            _remove_child_session(repo_root, conv_id)
+        return False
+    if tx_kind == "child_agent":
+        _record_child_session(repo_root, conv_id)
+        return True
+
+    # 3. Fallback when transcript is not yet on disk: persistent child-session registry.
     if conv_id and _is_known_child_session(repo_root, conv_id):
         return True
 
-    # 3. `workspace:"share"` worktree is always a child worker.
+    # 4. `workspace:"share"` worktree is always a child worker.
     if _is_git_worktree(repo_root):
         _record_child_session(repo_root, conv_id)
         return True
 
-    # 4. Inspect lastUserInput for Swarm board addressing / injected brief markers.
+    # 5. Inspect lastUserInput for Swarm board addressing / injected brief markers.
     last_input = _str(data.get("lastUserInput"))
     if last_input:
         if (
@@ -319,7 +554,13 @@ def _is_child_worker_session(
             _record_child_session(repo_root, conv_id)
             return True
 
-    # 5. Transient 15s spawn window claimed once per newly launched subagent/swarm worker.
+    # 6. Never let an already established main session claim another session's spawn window.
+    if conv_id:
+        safe_conv = re.sub(r"[^A-Za-z0-9._-]+", "_", conv_id)[:100]
+        if (_agy_state_dir(repo_root) / f"inv_{safe_conv}.json").is_file():
+            return False
+
+    # 7. Transient 15s spawn window claimed once per newly launched inherit-workspace subagent/worker.
     if claim_spawn and conv_id and _claim_spawn_window(repo_root, conv_id):
         return True
 
@@ -370,10 +611,9 @@ def _collect_spec_indexes(repo_root: Path) -> list[str]:
 
 def handle_session_start(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]:
     _ensure_trellis_imports(repo_root)
-    from common.active_task import resolve_active_task  # type: ignore[import-not-found]
     from common.paths import get_developer  # type: ignore[import-not-found]
 
-    active = resolve_active_task(repo_root, data, platform="antigravity")
+    active = _resolve_agy_active_task(repo_root, data)
     has_own_pointer = bool(active.task_path and active.source_type == "session")
     if _is_child_worker_session(repo_root, data, has_own_pointer):
         return {}
@@ -461,13 +701,12 @@ def _prompt_has_skip_keyword(prompt: str, repo_root: Path) -> bool:
 
 def handle_pre_invocation(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]:
     _ensure_trellis_imports(repo_root)
-    from common.active_task import resolve_active_task  # type: ignore[import-not-found]
 
     last_input = _str(data.get("lastUserInput"))
     if _prompt_has_skip_keyword(last_input, repo_root):
         return {}
 
-    active = resolve_active_task(repo_root, data, platform="antigravity")
+    active = _resolve_agy_active_task(repo_root, data)
     has_own_pointer = bool(active.task_path and active.source_type == "session")
     if _is_child_worker_session(repo_root, data, has_own_pointer):
         return {}
@@ -759,7 +998,7 @@ def handle_pre_tool_use(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]
         return {"decision": "allow"}
 
     _ensure_trellis_imports(repo_root)
-    from common.active_task import resolve_active_task, resolve_context_key  # type: ignore[import-not-found]
+    from common.active_task import resolve_context_key  # type: ignore[import-not-found]
 
     # Case A: Shell command calling task.py -> bridge session identity
     if "command" in tool_name:
@@ -793,7 +1032,9 @@ def handle_pre_tool_use(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]
             spawn_count = n_arg
         else:
             spawn_count = 1
-        _record_spawn_window(repo_root, _str(data.get("conversationId")), spawn_count)
+        ws_mode = _str(args.get("workspace")).lower() or "inherit"
+        if ws_mode == "inherit":
+            _record_spawn_window(repo_root, _str(data.get("conversationId")), spawn_count)
 
         worker_name = _str(args.get("name")).lower()
         if (
@@ -807,12 +1048,7 @@ def handle_pre_tool_use(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]
         if not brief or INJECT_MARKER in brief:
             return {"decision": "allow"}
 
-        active = resolve_active_task(
-            repo_root,
-            data,
-            platform="antigravity",
-            allow_single_session_fallback=True,
-        )
+        active = _resolve_agy_active_task(repo_root, data, allow_tool_fallback=True)
         if not active.task_path or active.stale:
             return {"decision": "allow"}
 
@@ -856,12 +1092,7 @@ def handle_pre_tool_use(repo_root: Path, data: dict[str, Any]) -> dict[str, Any]
         if not prompt or INJECT_MARKER in prompt:
             return {"decision": "allow"}
 
-        active = resolve_active_task(
-            repo_root,
-            data,
-            platform="antigravity",
-            allow_single_session_fallback=True,
-        )
+        active = _resolve_agy_active_task(repo_root, data, allow_tool_fallback=True)
         if not active.task_path or active.stale:
             return {"decision": "allow"}
 

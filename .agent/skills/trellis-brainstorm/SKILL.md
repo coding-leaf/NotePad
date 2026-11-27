@@ -24,8 +24,9 @@ Do not ask the user to confirm facts that the repository can answer. Ask only fo
 Repository evidence establishes current behavior and technical constraints. The user's intended behavior, feature scope boundaries, and UX preferences are never answerable by repository evidence alone, even when an existing pattern exists; existing patterns are options and recommendation evidence, not decisions.
 
 > [!IMPORTANT]
-> **Antigravity Investigation Restraint & Child Model Rule:**
-> - **Protect main context**: Read 1–2 small targeted files directly when sufficient; delegate multi-file exploration, bug localization, call-chain tracing, and `git` / `trellis mem` history audits to child researchers (`Swarm` researchers or `trellis-research` subagents using the user-specified `model`), persisting findings to `{TASK_DIR}/research/*.md` and reading back concise summaries.
+> **Antigravity Investigation Restraint, Swarm Authorization & Child Model Rule:**
+> - **Protect main context**: Read 1–2 small targeted files directly when sufficient; delegate multi-file exploration, bug localization, call-chain tracing, and `git` / `trellis mem` history audits to child researchers, persisting findings to `{TASK_DIR}/research/*.md` and reading back concise summaries.
+> - **Explicit `Swarm` authorization (no `/swarm` required)**: This skill explicitly authorizes calling the native `swarm` tool whenever multi-angle parallel research, multi-module auditing, interactive board visibility, or concrete model IDs help — including when reusing the current session model (omit `model` on `swarm` `add`). Reserve `invoke_subagent(TypeName="trellis-research")` for quick single-track one-shot read-only lookups.
 > - **One-time user-specified `model`**: Ask once before dispatching if the child-agent `model` has not been specified yet in this session (never silently guess), then reuse it freely across all researchers, Swarm workers, dynamic `add`/`fork` scaling, and worker helpers without re-asking.
 
 ---
@@ -143,7 +144,7 @@ Before final review, verify all of the following:
 
 Lightweight tasks may omit `design.md` and `implement.md`; they may not skip evidence inspection, requirement convergence, final review, or fresh implementation approval.
 
-The final planning summary must show Goal, In Scope, Out of Scope, Acceptance Criteria, Key Decisions, Recommended Phase 2 Formation (`Swarm` / `Subagent` / `Inline`) + User-Specified Child-Agent `model` (one-time confirmation whenever `Swarm` or `Subagent` is chosen and not yet specified), relevant Risks or Deferred Items, and artifact status.
+The final planning summary must show Goal, In Scope, Out of Scope, Acceptance Criteria, Key Decisions, relevant Risks or Deferred Items, and artifact status (plus a brief execution approach note and one-time child-agent `model` confirmation only if not yet specified in this session).
 
 ## Artifact Rules
 
@@ -200,7 +201,7 @@ Before declaring planning ready:
 - Blocking open questions are empty.
 - Complex tasks have `design.md` and `implement.md`.
 - Sub-agent-dispatch tasks have real curated entries in both `implement.jsonl` and `check.jsonl`; seed-only manifests are not ready.
-- The latest final planning summary has been presented to the user (including Recommended Phase 2 Formation and user-specified child-agent `model` when using `Swarm` or `Subagent`).
-- In a subsequent message, the user explicitly approved that summary, formation, and child-agent `model` for implementation.
+- The latest final planning summary has been presented to the user (with one-time child-agent `model` confirmation only if delegating and not yet specified in this session).
+- In a subsequent message, the user explicitly approved that planning summary for implementation.
 
 Do not start implementation merely because the user originally asked for implementation.

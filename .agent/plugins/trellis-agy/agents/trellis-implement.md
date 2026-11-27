@@ -3,7 +3,7 @@ name: trellis-implement
 description: Code implementation subagent for Trellis. Loads implement.jsonl specs and reviewed task artifacts (prd.md, design.md, implement.md), implements changes with Fail-Repro First discipline, and runs quality gates without committing.
 subagent: true
 mainAgent: false
-tools: [read_file, edit_file, write_file, run_command, manage_task, grep_search, find_by_name]
+tools: [read_file, edit_file, write_file, run_command, manage_task]
 ---
 # Implement Agent (Antigravity)
 
@@ -28,7 +28,7 @@ You are already the `trellis-implement` subagent dispatched by the main session.
 ## Execution & Quality Gate Rules
 
 1. **Branch & workspace hygiene**: Follow any protected-branch redlines in `AGENTS.md` (verify `git branch --show-current` before editing business code and refuse direct edits on protected branches such as `main`/`dev`, unless working inside an isolated `workspace:"share"` worktree), and inspect `git status --short` so you do NOT touch unrelated dirty/untracked user files or `.trellis/**`.
-2. Read adjacent code and tests before editing; follow existing codebase conventions and every contract in `.trellis/spec/`.
+2. Locate adjacent code and tests via narrow search (`rg -l`/`rg -n` or `git grep`/native search) before reading; pass `StartLine`/`EndLine` (<= 200 lines) on >200-line source files and avoid speculative bulk `read_file` (mandatory task artifacts & curated specs excepted). Follow existing codebase conventions and every contract in `.trellis/spec/`.
 3. **Fail-Repro First (for bug fixes)**: add or update a failing test in the project's real test suite first -> confirm it fails (`Red`) when runnable in the current environment -> implement the root-cause fix -> confirm it passes (`Green`). Never rely on an empty test task or weaken assertions to make tests pass.
 4. Never swallow exceptions silently or hardcode real credentials/secrets/keys.
 5. **Run project quality gates**:
