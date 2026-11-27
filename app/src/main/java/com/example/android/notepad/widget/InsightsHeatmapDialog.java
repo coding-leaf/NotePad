@@ -106,7 +106,7 @@ public final class InsightsHeatmapDialog {
         headerRow.setPadding(0, 0, 0, UiInsetsHelper.dpToPx(activity, 8f));
 
         TextView titleView = new TextView(activity);
-        titleView.setText(stripLeadingEmoji(activity.getString(R.string.insights_dialog_title)));
+        titleView.setText(R.string.insights_dialog_title);
         titleView.setTextColor(0xFF1A1A1A);
         titleView.setTextSize(17);
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
@@ -362,27 +362,5 @@ public final class InsightsHeatmapDialog {
         item.addView(tvLbl);
 
         return item;
-    }
-
-    /**
-     * 去除字符串资源开头的系统 Emoji 与空白前缀，保持极简纸墨排版。
-     *
-     * @param raw 原始标题文案
-     * @return 去除前导 Emoji 后的纯文本标题
-     */
-    private static String stripLeadingEmoji(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String trimmed = raw.trim();
-        int idx = 0;
-        while (idx < trimmed.length()) {
-            int cp = trimmed.codePointAt(idx);
-            if (Character.isLetterOrDigit(cp)) {
-                break;
-            }
-            idx += Character.charCount(cp);
-        }
-        return (idx < trimmed.length()) ? trimmed.substring(idx).trim() : trimmed;
     }
 }

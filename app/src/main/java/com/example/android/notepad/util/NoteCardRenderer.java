@@ -126,16 +126,16 @@ public final class NoteCardRenderer {
 
         // 1. 初始化标题、元信息、正文、分割线、卡片底色/边框及品牌栏画笔
         TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        titlePaint.setColor(0xFF1D2129);
+        titlePaint.setColor(0xFF1A1A1A);
         titlePaint.setTextSize(32f);
         titlePaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
 
         TextPaint metaPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        metaPaint.setColor(0xFF86909C);
+        metaPaint.setColor(0xFF999EA8);
         metaPaint.setTextSize(20f);
 
         TextPaint bodyPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        bodyPaint.setColor(0xFF334155);
+        bodyPaint.setColor(0xFF555B66);
         bodyPaint.setTextSize(24f);
 
         CardColorHelper.CardTheme theme = CardColorHelper.getTheme(color);
@@ -222,7 +222,7 @@ public final class NoteCardRenderer {
         }
 
         Canvas canvas = new Canvas(bitmap);
-        canvas.drawColor(0xFFF4F6F9);
+        canvas.drawColor(0xFFF7F7F8);
 
         // 6. 绘制圆角纸感卡片底色、顶部强调色条与精致细描边
         RectF cardRect = new RectF(16f, 16f, EXPORT_WIDTH - 16f, totalHeight - 16f);
@@ -257,9 +257,11 @@ public final class NoteCardRenderer {
         String dateStr = (modifiedTime > 0) ? sdf.format(new Date(modifiedTime)) : "";
         String metaText;
         if (category != null && category.trim().length() > 0) {
-            metaText = "🏷️ " + category + "  ·  " + dateStr;
+            metaText = (dateStr.length() > 0)
+                    ? ("#" + category.trim() + "  ·  " + dateStr)
+                    : ("#" + category.trim());
         } else {
-            metaText = "📅 " + dateStr;
+            metaText = dateStr;
         }
         canvas.drawText(metaText, HORIZONTAL_PADDING, currentY + 18f, metaPaint);
         if (formattedTags.length() > 0) {

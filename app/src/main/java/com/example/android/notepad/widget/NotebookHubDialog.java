@@ -69,6 +69,7 @@ import android.window.OnBackInvokedDispatcher;
 import com.example.android.notepad.NotePad;
 import com.example.android.notepad.NotesList;
 import com.example.android.notepad.R;
+import com.example.android.notepad.util.PaperDialogHelper;
 import com.example.android.notepad.util.UiInsetsHelper;
 
 import org.json.JSONArray;
@@ -1704,7 +1705,7 @@ public final class NotebookHubDialog {
                 ? activity.getString(R.string.notebook_delete_with_notes_message, categoryName, activeCount)
                 : activity.getString(R.string.notebook_delete_empty_message, categoryName);
 
-        new AlertDialog.Builder(activity)
+        AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.notebook_delete_dialog_title)
                 .setMessage(message)
                 .setPositiveButton(R.string.notebook_delete_confirm, new DialogInterface.OnClickListener() {
@@ -1720,7 +1721,9 @@ public final class NotebookHubDialog {
                     }
                 })
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
+                .create();
+        dialog.show();
+        PaperDialogHelper.applyPaperStyle(dialog, activity, true);
     }
 
     /**

@@ -27,15 +27,21 @@ import android.text.style.StyleSpan;
  * 搜索关键词高亮工具类。
  * <p>
  * 用于在 {@link com.example.android.notepad.NotesList} 列表卡片的标题与摘要中，
- * 对用户输入的检索关键词进行大小写不敏感匹配，并以浅蓝底色与加粗宝蓝色文字进行高亮展示。
+ * 对用户输入的检索关键词进行大小写不敏感匹配，并以纸墨暖黄底色与加粗主墨文字进行高亮展示。
  */
 public final class SearchHighlightHelper {
+
+    /** 搜索命中词背景高亮色（纸墨暖黄 {@code #FFF4D9}）。 */
+    public static final int HIGHLIGHT_BG_COLOR = 0xFFFFF4D9;
+
+    /** 搜索命中词前景文字色（纸墨主墨 {@code #1A1A1A}）。 */
+    public static final int HIGHLIGHT_FG_COLOR = 0xFF1A1A1A;
 
     /** 纯静态工具类禁止实例化。 */
     private SearchHighlightHelper() {}
 
     /**
-     * 对源文本中所有匹配搜索关键词的片段施加浅蓝背景（{@code #DBEAFE}）与粗体宝蓝文字（{@code #2563EB}）高亮。
+     * 对源文本中所有匹配搜索关键词的片段施加纸墨暖黄背景（{@code #FFF4D9}）与粗体主墨文字（{@code #1A1A1A}）高亮。
      * <p>
      * 若 {@code text} 为 {@code null} 返回空串；若关键词为空白、长度超过源文本或未命中任何匹配，
      * 则原样返回源字符串以节省 {@link SpannableString} 分配开销。
@@ -67,9 +73,9 @@ public final class SearchHighlightHelper {
                     spannable = new SpannableString(text);
                 }
                 int end = i + queryLen;
-                spannable.setSpan(new BackgroundColorSpan(0xFFDBEAFE),
+                spannable.setSpan(new BackgroundColorSpan(HIGHLIGHT_BG_COLOR),
                         i, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                spannable.setSpan(new ForegroundColorSpan(0xFF2563EB),
+                spannable.setSpan(new ForegroundColorSpan(HIGHLIGHT_FG_COLOR),
                         i, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 spannable.setSpan(new StyleSpan(Typeface.BOLD),
                         i, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);

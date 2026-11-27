@@ -30,16 +30,22 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.view.ContextMenu;
@@ -55,6 +61,8 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
 import android.widget.SearchView;
 import android.widget.SimpleCursorAdapter;
 import android.widget.TextView;
@@ -65,6 +73,7 @@ import android.window.OnBackInvokedDispatcher;
 import com.example.android.notepad.data.BackupRestoreHelper;
 import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.util.NoteShareHelper;
+import com.example.android.notepad.util.PaperDialogHelper;
 import com.example.android.notepad.util.SearchHighlightHelper;
 import com.example.android.notepad.util.TagHelper;
 import com.example.android.notepad.util.TodoHelper;
@@ -78,11 +87,13 @@ import android.view.Gravity;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 应用主入口笔记列表 Activity。
@@ -132,6 +143,10 @@ public class NotesList extends ListActivity {
     private static final int COLUMN_INDEX_TAGS = 8;
 
     private static final String STATE_SELECTED_TAG = "selected_tag";
+    private static final String STATE_HAS_CURRENT_CATEGORY = "has_current_category";
+    private static final String STATE_CURRENT_CATEGORY = "current_category";
+    private static final long SEARCH_DEBOUNCE_MS = 200L;
+    private static final Pattern NEWLINE_PATTERN = Pattern.compile("[\\r\\n]+");
 
     private SimpleCursorAdapter mAdapter;
     private int mCurrentWorkspace = WORKSPACE_ACTIVE;
@@ -139,6 +154,9 @@ public class NotesList extends ListActivity {
     private String mCurrentCategory = null; // null = all, "" = uncategorized, non-empty = specific
     private String mSelectedTag = null; // null = all tags
     private String mSecondarySortOrder = NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " DESC";
+
+    private final Handler mSearchHandler = new Handler(Looper.getMainLooper());
+    private Runnable mPendingSearchRunnable;
 
     // Heatmap filter range (0 = inactive)
     private long mHeatmapDayStartMs = 0;
@@ -153,9 +171,48 @@ public class NotesList extends ListActivity {
     private ImageButton mBtnNotebookHub;
     private View mCategoryFilterBar;
     private LinearLayout mCategoryChipsContainer;
+    private View mBtnTagFilterContainer;
+    private TextView mBtnTagFilter;
+    private TextView mBtnClearTagFilter;
+    private PopupWindow mTagFilterPopup;
+    private final List<String> mRenderedCategoryKeys = new ArrayList<String>();
+    private List<String> mCachedAvailableTags = new ArrayList<String>();
     private View mWorkspaceBannerBar;
     private TextView mTextWorkspaceBannerTitle;
     private View mBtnBackToActive;
+
+    /**
+     * 列表项静态 ViewHolder，缓存 {@code noteslist_item.xml} 中全部子视图引用以消除滚动绑定时的重复 {@code findViewById} 开销。
+     */
+    private static final class NoteViewHolder {
+        final TextView monthHeader;
+        final View cardContainer;
+        final View cardAccentBar;
+        final ImageView selectIndicator;
+        final TextView title;
+        final TextView content;
+        final TextView time;
+        final TextView categoryBadge;
+        final TextView statusBadge;
+        final TextView todoBadge;
+        final TextView tagsBadge;
+        final ImageButton btnPin;
+
+        NoteViewHolder(View itemView) {
+            monthHeader = (TextView) itemView.findViewById(R.id.text_month_header);
+            cardContainer = itemView.findViewById(R.id.card_container);
+            cardAccentBar = itemView.findViewById(R.id.card_accent_bar);
+            selectIndicator = (ImageView) itemView.findViewById(R.id.item_select_indicator);
+            title = (TextView) itemView.findViewById(android.R.id.text1);
+            content = (TextView) itemView.findViewById(R.id.text_content);
+            time = (TextView) itemView.findViewById(R.id.text_time);
+            categoryBadge = (TextView) itemView.findViewById(R.id.text_category_badge);
+            statusBadge = (TextView) itemView.findViewById(R.id.text_status_badge);
+            todoBadge = (TextView) itemView.findViewById(R.id.text_todo_badge);
+            tagsBadge = (TextView) itemView.findViewById(R.id.text_tags_badge);
+            btnPin = (ImageButton) itemView.findViewById(R.id.btn_item_pin);
+        }
+    }
 
     private View mFilterDateBanner;
     private TextView mTextFilterDate;
@@ -171,7 +228,7 @@ public class NotesList extends ListActivity {
      *
      * @param text  待展示的原始标题或正文文本
      * @param query 当前搜索关键词，为空时返回原文本
-     * @return 带浅蓝底色高亮 Span 的文本序列
+     * @return 带纸墨暖黄底色高亮 Span 的文本序列
      */
     CharSequence highlightText(String text, String query) {
         return SearchHighlightHelper.highlight(text, query);
@@ -217,6 +274,11 @@ public class NotesList extends ListActivity {
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
             mSelectedTag = savedInstanceState.getString(STATE_SELECTED_TAG);
+            if (savedInstanceState.getBoolean(STATE_HAS_CURRENT_CATEGORY, false)) {
+                mCurrentCategory = savedInstanceState.getString(STATE_CURRENT_CATEGORY, "");
+            } else {
+                mCurrentCategory = null;
+            }
         }
         setContentView(R.layout.notes_list);
         UiInsetsHelper.configureModernSystemBars(this);
@@ -253,9 +315,34 @@ public class NotesList extends ListActivity {
             });
         }
 
-        // 2. Category filter bar & Workspace banner bar
+        // 2. Category filter bar, fixed tag filter button & Workspace banner bar
         mCategoryFilterBar = findViewById(R.id.category_filter_bar);
         mCategoryChipsContainer = (LinearLayout) findViewById(R.id.category_chips_container);
+        mBtnTagFilterContainer = findViewById(R.id.btn_tag_filter_container);
+        mBtnTagFilter = (TextView) findViewById(R.id.btn_tag_filter);
+        mBtnClearTagFilter = (TextView) findViewById(R.id.btn_clear_tag_filter);
+        if (mBtnClearTagFilter != null) {
+            mBtnClearTagFilter.setText("\u00D7");
+            mBtnClearTagFilter.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dismissTagFilterPopup();
+                    setTagFilter(null);
+                }
+            });
+        }
+        View.OnClickListener tagPopupClickListener = new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showTagFilterPopup();
+            }
+        };
+        if (mBtnTagFilterContainer != null) {
+            mBtnTagFilterContainer.setOnClickListener(tagPopupClickListener);
+        }
+        if (mBtnTagFilter != null) {
+            mBtnTagFilter.setOnClickListener(tagPopupClickListener);
+        }
         mWorkspaceBannerBar = findViewById(R.id.workspace_banner_bar);
         mTextWorkspaceBannerTitle = (TextView) findViewById(R.id.text_workspace_banner_title);
         mBtnBackToActive = findViewById(R.id.btn_back_to_active);
@@ -367,6 +454,9 @@ public class NotesList extends ListActivity {
                 getString(R.string.month_header_format), Locale.getDefault());
         final SimpleDateFormat timeFormat = new SimpleDateFormat(
                 getString(R.string.date_time_format), Locale.getDefault());
+        final int defaultHeaderColor = getColor(R.color.card_header_text);
+        final Date reusableDate = new Date();
+        final Date reusablePrevDate = new Date();
 
         mAdapter = new SimpleCursorAdapter(
                 this,
@@ -377,7 +467,20 @@ public class NotesList extends ListActivity {
                 0
         ) {
             @Override
+            public View newView(Context context, Cursor cursor, ViewGroup parent) {
+                View view = super.newView(context, cursor, parent);
+                view.setTag(new NoteViewHolder(view));
+                return view;
+            }
+
+            @Override
             public void bindView(View view, Context context, Cursor cursor) {
+                NoteViewHolder holder = (NoteViewHolder) view.getTag();
+                if (holder == null) {
+                    holder = new NoteViewHolder(view);
+                    view.setTag(holder);
+                }
+
                 final long noteId = cursor.getLong(COLUMN_INDEX_ID);
                 final String noteTitle = cursor.getString(COLUMN_INDEX_TITLE);
                 final String rawNote = cursor.getString(COLUMN_INDEX_NOTE);
@@ -393,15 +496,15 @@ public class NotesList extends ListActivity {
                 final boolean isSelected = mIsBatchMode && mSelectedIds.contains(noteId);
 
                 // 分组标题头（置顶区 / 按修改月份分组 / 按卡片配色分组）
-                TextView monthHeaderView = (TextView) view.findViewById(R.id.text_month_header);
+                TextView monthHeaderView = holder.monthHeader;
                 long modified = cursor.getLong(COLUMN_INDEX_MODIFICATION_DATE);
-                Date noteDate = new Date(modified);
-                String currentMonth = monthFormat.format(noteDate);
+                reusableDate.setTime(modified);
+                String currentMonth = monthFormat.format(reusableDate);
 
                 int position = cursor.getPosition();
                 boolean showHeader = false;
                 CharSequence headerText = "";
-                int headerColor = getColor(R.color.card_header_text);
+                int headerColor = defaultHeaderColor;
 
                 if (isPinned && mCurrentWorkspace == WORKSPACE_ACTIVE) {
                     if (position == 0) {
@@ -420,7 +523,8 @@ public class NotesList extends ListActivity {
                                         && cursor.getInt(COLUMN_INDEX_IS_PINNED) != 0
                                         && mCurrentWorkspace == WORKSPACE_ACTIVE;
                                 long prevModified = cursor.getLong(COLUMN_INDEX_MODIFICATION_DATE);
-                                String prevMonth = monthFormat.format(new Date(prevModified));
+                                reusablePrevDate.setTime(prevModified);
+                                String prevMonth = monthFormat.format(reusablePrevDate);
                                 if (prevPinned || !currentMonth.equals(prevMonth)) {
                                     showHeader = true;
                                     headerText = currentMonth;
@@ -484,8 +588,8 @@ public class NotesList extends ListActivity {
                 }
 
                 // Multi-select Checkbox indicator and Pin Button visibility
-                ImageView selectIndicator = (ImageView) view.findViewById(R.id.item_select_indicator);
-                ImageButton btnPin = (ImageButton) view.findViewById(R.id.btn_item_pin);
+                ImageView selectIndicator = holder.selectIndicator;
+                ImageButton btnPin = holder.btnPin;
 
                 if (mIsBatchMode) {
                     if (selectIndicator != null) {
@@ -507,22 +611,21 @@ public class NotesList extends ListActivity {
                 }
 
                 // 纸感卡片容器、左侧强调色条与选中高亮边框
-                View cardContainer = view.findViewById(R.id.card_container);
-                CardColorHelper.applyCardColor(cardContainer, noteColor, isSelected);
-                CardColorHelper.applyAccentBar(view.findViewById(R.id.card_accent_bar), noteColor);
+                CardColorHelper.applyCardColor(holder.cardContainer, noteColor, isSelected);
+                CardColorHelper.applyAccentBar(holder.cardAccentBar, noteColor);
 
                 // Title with search keyword highlight
-                TextView titleView = (TextView) view.findViewById(android.R.id.text1);
+                TextView titleView = holder.title;
                 if (titleView != null) {
                     titleView.setText(highlightText(noteTitle, mCurrentFilter));
                 }
 
                 // Content summary with search keyword highlight
-                TextView contentView = (TextView) view.findViewById(R.id.text_content);
+                TextView contentView = holder.content;
                 if (contentView != null) {
                     String summary = rawNote;
                     if (summary != null) {
-                        summary = summary.replaceAll("[\\r\\n]+", " ").trim();
+                        summary = NEWLINE_PATTERN.matcher(summary).replaceAll(" ").trim();
                     }
                     if (summary != null && summary.length() > 0) {
                         contentView.setText(highlightText(summary, mCurrentFilter));
@@ -532,13 +635,13 @@ public class NotesList extends ListActivity {
                 }
 
                 // Timestamp
-                TextView timeView = (TextView) view.findViewById(R.id.text_time);
+                TextView timeView = holder.time;
                 if (timeView != null) {
-                    timeView.setText(timeFormat.format(noteDate));
+                    timeView.setText(timeFormat.format(reusableDate));
                 }
 
                 // 分类徽章（与当前卡片主题协调着色）
-                TextView categoryBadge = (TextView) view.findViewById(R.id.text_category_badge);
+                TextView categoryBadge = holder.categoryBadge;
                 if (categoryBadge != null) {
                     if (category != null && category.trim().length() > 0) {
                         categoryBadge.setText(category.trim());
@@ -550,7 +653,7 @@ public class NotesList extends ListActivity {
                 }
 
                 // 归档/回收站状态徽章
-                TextView statusBadge = (TextView) view.findViewById(R.id.text_status_badge);
+                TextView statusBadge = holder.statusBadge;
                 if (statusBadge != null) {
                     if (mCurrentWorkspace == WORKSPACE_ARCHIVED) {
                         statusBadge.setText(R.string.workspace_archived);
@@ -566,7 +669,7 @@ public class NotesList extends ListActivity {
                 }
 
                 // Todo progress badge
-                TextView todoBadge = (TextView) view.findViewById(R.id.text_todo_badge);
+                TextView todoBadge = holder.todoBadge;
                 if (todoBadge != null) {
                     int[] counts = countTodos(rawNote);
                     int checkedCount = counts[0];
@@ -582,7 +685,7 @@ public class NotesList extends ListActivity {
                 }
 
                 // 结构化标签协调徽章（保持不可聚焦以保障 ListView 行点击）
-                TextView tagsBadge = (TextView) view.findViewById(R.id.text_tags_badge);
+                TextView tagsBadge = holder.tagsBadge;
                 if (tagsBadge != null) {
                     String formattedTags = TagHelper.formatTagsForDisplay(tagsCsv, 2);
                     if (formattedTags.length() > 0) {
@@ -647,8 +750,14 @@ public class NotesList extends ListActivity {
         updateNavigationAndTitle();
     }
 
+    @Override
+    protected void onPause() {
+        dismissTagFilterPopup();
+        super.onPause();
+    }
+
     /**
-     * 保存当前激活的标签筛选条件，防止配置变更或后台回收后丢失。
+     * 保存当前激活的笔记本分类与标签筛选条件，防止配置变更或后台回收后丢失。
      *
      * @param outState 用于保存瞬态 UI 状态的 Bundle
      */
@@ -658,13 +767,21 @@ public class NotesList extends ListActivity {
         if (mSelectedTag != null) {
             outState.putString(STATE_SELECTED_TAG, mSelectedTag);
         }
+        if (mCurrentCategory != null) {
+            outState.putBoolean(STATE_HAS_CURRENT_CATEGORY, true);
+            outState.putString(STATE_CURRENT_CATEGORY, mCurrentCategory);
+        } else {
+            outState.putBoolean(STATE_HAS_CURRENT_CATEGORY, false);
+        }
     }
 
     /**
-     * 页面销毁前释放预测性返回回调并将适配器游标置空以释放数据库句柄。
+     * 页面销毁前释放搜索防抖任务、标签浮层、预测性返回回调并将适配器游标置空以释放数据库句柄。
      */
     @Override
     protected void onDestroy() {
+        cancelPendingSearch();
+        dismissTagFilterPopup();
         unregisterBatchBackCallback();
         if (mAdapter != null) {
             mAdapter.changeCursor(null);
@@ -727,6 +844,8 @@ public class NotesList extends ListActivity {
                     @Override
                     public void onSelectAllNotes() {
                         mCurrentCategory = null;
+                        validateSelectedTagForCurrentCategory(
+                                TagHelper.queryDistinctTags(getContentResolver(), null));
                         if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
                             switchWorkspace(WORKSPACE_ACTIVE);
                         } else {
@@ -739,6 +858,8 @@ public class NotesList extends ListActivity {
                     @Override
                     public void onSelectNotebook(String categoryName) {
                         mCurrentCategory = categoryName;
+                        validateSelectedTagForCurrentCategory(
+                                TagHelper.queryDistinctTags(getContentResolver(), mCurrentCategory));
                         if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
                             switchWorkspace(WORKSPACE_ACTIVE);
                         } else {
@@ -845,6 +966,10 @@ public class NotesList extends ListActivity {
         if (mIsBatchMode) {
             exitBatchMode();
         }
+        if (workspace != WORKSPACE_ACTIVE) {
+            mSelectedTag = null;
+            dismissTagFilterPopup();
+        }
         if (mCurrentWorkspace == WORKSPACE_TRASHED && mHeatmapDayStartMs > 0) {
             mHeatmapDayStartMs = 0;
             mHeatmapDayEndMs = 0;
@@ -853,6 +978,9 @@ public class NotesList extends ListActivity {
             }
         }
 
+        if (mCurrentWorkspace == WORKSPACE_ACTIVE) {
+            refreshCategoryFilterBar();
+        }
         updateNavigationAndTitle();
         updateEmptyState();
 
@@ -877,25 +1005,36 @@ public class NotesList extends ListActivity {
             if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.VISIBLE);
             if (mWorkspaceBannerBar != null) mWorkspaceBannerBar.setVisibility(View.GONE);
             if (mFabAdd != null) mFabAdd.setVisibility(mIsBatchMode ? View.GONE : View.VISIBLE);
+            updateTagFilterButton(mCachedAvailableTags);
 
+            boolean hasSelectedTag = (mSelectedTag != null && mSelectedTag.length() > 0);
             if (mCurrentCategory == null) {
-                if (mSelectedTag != null && mSelectedTag.length() > 0) {
+                if (hasSelectedTag) {
                     setTitle(getString(R.string.filter_tag_title_format, mSelectedTag));
                 } else {
                     setTitle(R.string.title_notes_list);
                 }
-            } else if (mCurrentCategory.length() == 0) {
-                setTitle(R.string.filter_category_uncategorized);
             } else {
-                setTitle(mCurrentCategory);
+                String categoryTitle = (mCurrentCategory.length() == 0)
+                        ? getString(R.string.filter_category_uncategorized)
+                        : mCurrentCategory;
+                if (hasSelectedTag) {
+                    setTitle(getString(R.string.tag_filter_combined_title, categoryTitle, mSelectedTag));
+                } else {
+                    setTitle(categoryTitle);
+                }
             }
         } else if (mCurrentWorkspace == WORKSPACE_ARCHIVED) {
             if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.GONE);
+            if (mBtnTagFilterContainer != null) mBtnTagFilterContainer.setVisibility(View.GONE);
+            dismissTagFilterPopup();
             if (mWorkspaceBannerBar != null) mWorkspaceBannerBar.setVisibility(View.VISIBLE);
             if (mFabAdd != null) mFabAdd.setVisibility(View.GONE);
             setTitle(R.string.workspace_archived);
         } else {
             if (mCategoryFilterBar != null) mCategoryFilterBar.setVisibility(View.GONE);
+            if (mBtnTagFilterContainer != null) mBtnTagFilterContainer.setVisibility(View.GONE);
+            dismissTagFilterPopup();
             if (mWorkspaceBannerBar != null) mWorkspaceBannerBar.setVisibility(View.VISIBLE);
             if (mFabAdd != null) mFabAdd.setVisibility(View.GONE);
             setTitle(R.string.workspace_trashed);
@@ -921,99 +1060,369 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * 重建顶部横向笔记本分类胶囊与结构化 {@code #标签} 筛选胶囊栏。
+     * 刷新顶部横向笔记本分类胶囊栏及右侧固定 {@code #标签} 筛选按钮。
+     * <p>
+     * {@code category_chips_container} 仅展示笔记本分类（全部笔记、各笔记本、未分类）；
+     * 若分类列表未变化，则原地更新已有胶囊选中态而不销毁重建子视图。
      */
     void refreshCategoryFilterBar() {
         if (mCategoryChipsContainer == null) {
             return;
         }
-        mCategoryChipsContainer.removeAllViews();
 
         List<String> categories = NotebookHubDialog.getMergedNotebooks(this, getContentResolver());
+        List<String> expectedKeys = new ArrayList<String>(categories.size() + 2);
+        expectedKeys.add(null);
+        expectedKeys.addAll(categories);
+        expectedKeys.add("");
 
-        // “全部笔记”胶囊
-        addCategoryChip(getString(R.string.filter_category_all), null);
+        if (expectedKeys.equals(mRenderedCategoryKeys)
+                && mCategoryChipsContainer.getChildCount() == expectedKeys.size()) {
+            updateCategoryChipSelectionInPlace();
+        } else {
+            mCategoryChipsContainer.removeAllViews();
+            mRenderedCategoryKeys.clear();
+            mRenderedCategoryKeys.addAll(expectedKeys);
 
-        // 各自定义笔记本胶囊
-        for (String cat : categories) {
-            addCategoryChip(cat, cat);
-        }
+            // “全部笔记”胶囊
+            addCategoryChip(getString(R.string.filter_category_all), null);
 
-        // “未分类”胶囊
-        addCategoryChip(getString(R.string.filter_category_uncategorized), "");
-
-        // 若库中存在标签或当前有激活标签筛选，则追加分隔竖线与 #标签 胶囊
-        List<String> distinctTags = TagHelper.queryDistinctTags(getContentResolver());
-        if (mSelectedTag != null && mSelectedTag.length() > 0 && !distinctTags.contains(mSelectedTag)) {
-            distinctTags.add(0, mSelectedTag);
-        }
-        if (!distinctTags.isEmpty()) {
-            View divider = new View(this);
-            LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
-                    Math.max(1, UiInsetsHelper.dpToPx(this, 1f)),
-                    UiInsetsHelper.dpToPx(this, 18f));
-            divLp.rightMargin = UiInsetsHelper.dpToPx(this, 8f);
-            divider.setLayoutParams(divLp);
-            divider.setBackgroundColor(getColor(R.color.divider_line));
-            mCategoryChipsContainer.addView(divider);
-
-            if (mSelectedTag != null) {
-                addTagChip(getString(R.string.filter_tag_all), null);
+            // 各自定义笔记本胶囊
+            for (String cat : categories) {
+                addCategoryChip(cat, cat);
             }
-            for (String tag : distinctTags) {
-                addTagChip("#" + tag, tag);
+
+            // “未分类”胶囊
+            addCategoryChip(getString(R.string.filter_category_uncategorized), "");
+        }
+
+        refreshAvailableTagsForCurrentCategory();
+        updateTagFilterButton(mCachedAvailableTags);
+    }
+
+    /**
+     * 按当前工作区与分类刷新可用标签缓存，并在当前选中标签失效时自动重置为 {@code null}。
+     */
+    private void refreshAvailableTagsForCurrentCategory() {
+        if (mCurrentWorkspace == WORKSPACE_ACTIVE) {
+            mCachedAvailableTags = TagHelper.queryDistinctTags(getContentResolver(), mCurrentCategory);
+        } else {
+            mCachedAvailableTags = Collections.emptyList();
+        }
+        validateSelectedTagForCurrentCategory(mCachedAvailableTags);
+    }
+
+    /**
+     * 校验当前激活标签在当前分类/工作区下是否有效；若无效或已切至归档/回收站则清除标签筛选。
+     *
+     * @param availableTags 当前分类下可用标签列表
+     */
+    private void validateSelectedTagForCurrentCategory(List<String> availableTags) {
+        if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
+            mSelectedTag = null;
+            return;
+        }
+        if (mSelectedTag != null && mSelectedTag.length() > 0) {
+            if (availableTags == null || !availableTags.contains(mSelectedTag)) {
+                mSelectedTag = null;
             }
         }
     }
 
     /**
-     * 向顶部横向筛选栏添加一个利落 8dp 圆角结构化标签按钮。
-     *
-     * @param label    标签展示文案（如 {@code #学习}）
-     * @param tagValue 对应的标签筛选值（{@code null} 表示清除标签筛选）
+     * 原地刷新顶部已有分类胶囊的选中样式，避免无谓的视图销毁与重建。
      */
-    private void addTagChip(String label, final String tagValue) {
-        TextView chip = new TextView(this);
-        chip.setText(label);
-        chip.setTextSize(13);
-        chip.setGravity(Gravity.CENTER);
-        chip.setMinHeight(UiInsetsHelper.dpToPx(this, 34f));
-
-        final boolean isSelected = (tagValue != null && tagValue.equals(mSelectedTag));
-
-        int padH = UiInsetsHelper.dpToPx(this, 12f);
-        int padV = UiInsetsHelper.dpToPx(this, 6f);
-        chip.setPadding(padH, padV, padH, padV);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.rightMargin = UiInsetsHelper.dpToPx(this, 8f);
-        chip.setLayoutParams(lp);
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(UiInsetsHelper.dpToPx(this, 8f));
-
-        if (isSelected) {
-            bg.setColor(0xFF1F1F23);
-            chip.setTextColor(0xFFFFFFFF);
-            chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        } else {
-            bg.setColor(0xFFECEEF2);
-            chip.setTextColor(0xFF4B5563);
-            chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
+    private void updateCategoryChipSelectionInPlace() {
+        if (mCategoryChipsContainer == null) {
+            return;
         }
-        chip.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(isSelected ? 0x2EFFFFFF : 0x1A1F1F23), bg, null));
+        int childCount = mCategoryChipsContainer.getChildCount();
+        for (int i = 0; i < childCount; i++) {
+            View child = mCategoryChipsContainer.getChildAt(i);
+            if (!(child instanceof TextView)) {
+                continue;
+            }
+            TextView chip = (TextView) child;
+            String categoryValue = (String) chip.getTag();
+            boolean isSelected = isCategorySelected(categoryValue);
+            applyCategoryChipStyle(chip, isSelected);
+        }
+    }
 
-        chip.setOnClickListener(new View.OnClickListener() {
+    /**
+     * 判断指定分类键值是否与当前激活分类一致。
+     *
+     * @param categoryValue 分类键值（{@code null} 为全部，{@code ""} 为未分类）
+     * @return 是否处于选中状态
+     */
+    private boolean isCategorySelected(String categoryValue) {
+        return (mCurrentCategory == null && categoryValue == null)
+                || (mCurrentCategory != null && mCurrentCategory.equals(categoryValue));
+    }
+
+    /**
+     * 更新顶部右侧固定标签筛选按钮（{@code #} / {@code #标签 ×}）的显隐与纸墨样式。
+     *
+     * @param availableTags 当前分类下的可用标签列表
+     */
+    private void updateTagFilterButton(List<String> availableTags) {
+        if (mBtnTagFilterContainer == null || mBtnTagFilter == null || mBtnClearTagFilter == null) {
+            return;
+        }
+        if (mCurrentWorkspace != WORKSPACE_ACTIVE) {
+            mBtnTagFilterContainer.setVisibility(View.GONE);
+            return;
+        }
+
+        boolean hasSelectedTag = (mSelectedTag != null && mSelectedTag.length() > 0);
+        if (!hasSelectedTag && (availableTags == null || availableTags.isEmpty())) {
+            mBtnTagFilterContainer.setVisibility(View.GONE);
+            return;
+        }
+
+        mBtnTagFilterContainer.setVisibility(View.VISIBLE);
+        int cornerRadius = UiInsetsHelper.dpToPx(this, 8f);
+        int fillColor = hasSelectedTag ? 0xFF1F1F23 : 0xFFECEEF2;
+        int rippleColor = hasSelectedTag ? 0x2EFFFFFF : 0x1A1F1F23;
+
+        Object prevState = mBtnTagFilterContainer.getTag(R.id.btn_tag_filter_container);
+        Drawable existingBg = mBtnTagFilterContainer.getBackground();
+        if (!(prevState instanceof Boolean)
+                || ((Boolean) prevState).booleanValue() != hasSelectedTag
+                || !(existingBg instanceof RippleDrawable)) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setShape(GradientDrawable.RECTANGLE);
+            bg.setCornerRadius(cornerRadius);
+            bg.setColor(fillColor);
+            mBtnTagFilterContainer.setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(rippleColor), bg, null));
+            mBtnTagFilterContainer.setTag(R.id.btn_tag_filter_container, Boolean.valueOf(hasSelectedTag));
+        }
+
+        if (hasSelectedTag) {
+            mBtnTagFilter.setText(getString(R.string.filter_tag_title_format, mSelectedTag));
+            mBtnTagFilter.setTextColor(0xFFFFFFFF);
+            mBtnTagFilter.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            mBtnTagFilter.setPadding(
+                    UiInsetsHelper.dpToPx(this, 10f),
+                    UiInsetsHelper.dpToPx(this, 6f),
+                    UiInsetsHelper.dpToPx(this, 4f),
+                    UiInsetsHelper.dpToPx(this, 6f));
+            mBtnClearTagFilter.setVisibility(View.VISIBLE);
+        } else {
+            mBtnTagFilter.setText("#");
+            mBtnTagFilter.setTextColor(0xFF1A1A1A);
+            mBtnTagFilter.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+            mBtnTagFilter.setPadding(
+                    UiInsetsHelper.dpToPx(this, 11f),
+                    UiInsetsHelper.dpToPx(this, 6f),
+                    UiInsetsHelper.dpToPx(this, 11f),
+                    UiInsetsHelper.dpToPx(this, 6f));
+            mBtnClearTagFilter.setVisibility(View.GONE);
+        }
+    }
+
+    /**
+     * 在顶部右侧标签筛选按钮下方弹出纸墨风格标签选择浮层（{@link PopupWindow}）。
+     */
+    void showTagFilterPopup() {
+        dismissTagFilterPopup();
+        if (mBtnTagFilterContainer == null || isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        final List<String> tags = TagHelper.queryDistinctTags(getContentResolver(), mCurrentCategory);
+        mCachedAvailableTags = tags;
+
+        LinearLayout cardRoot = new LinearLayout(this);
+        cardRoot.setOrientation(LinearLayout.VERTICAL);
+        int cardPad = UiInsetsHelper.dpToPx(this, 6f);
+        cardRoot.setPadding(cardPad, cardPad, cardPad, cardPad);
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setShape(GradientDrawable.RECTANGLE);
+        cardBg.setCornerRadius(UiInsetsHelper.dpToPx(this, 12f));
+        cardBg.setColor(0xFFFFFFFF);
+        cardBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(this, 1f)), 0xFFECEEF2);
+        cardRoot.setBackground(cardBg);
+        cardRoot.setClipToOutline(true);
+
+        TextView headerView = new TextView(this);
+        headerView.setText(R.string.tag_filter_popup_title);
+        headerView.setTextColor(0xFF666B75);
+        headerView.setTextSize(12);
+        headerView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        headerView.setPadding(
+                UiInsetsHelper.dpToPx(this, 10f),
+                UiInsetsHelper.dpToPx(this, 6f),
+                UiInsetsHelper.dpToPx(this, 10f),
+                UiInsetsHelper.dpToPx(this, 6f));
+        cardRoot.addView(headerView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(0xFFECEEF2);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, UiInsetsHelper.dpToPx(this, 1f)));
+        divLp.bottomMargin = UiInsetsHelper.dpToPx(this, 4f);
+        cardRoot.addView(divider, divLp);
+
+        ScrollView scrollView = new ScrollView(this);
+        scrollView.setVerticalScrollBarEnabled(true);
+        LinearLayout rowsContainer = new LinearLayout(this);
+        rowsContainer.setOrientation(LinearLayout.VERTICAL);
+
+        // 首行：“全部标签”
+        rowsContainer.addView(buildTagPopupRow(
+                getString(R.string.tag_filter_all),
+                mSelectedTag == null,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        dismissTagFilterPopup();
+                        setTagFilter(null);
+                    }
+                }));
+
+        if (tags.isEmpty()) {
+            TextView emptyRow = new TextView(this);
+            emptyRow.setText(R.string.tag_filter_empty);
+            emptyRow.setTextColor(0xFF999EA8);
+            emptyRow.setTextSize(13);
+            emptyRow.setPadding(
+                    UiInsetsHelper.dpToPx(this, 10f),
+                    UiInsetsHelper.dpToPx(this, 10f),
+                    UiInsetsHelper.dpToPx(this, 10f),
+                    UiInsetsHelper.dpToPx(this, 10f));
+            rowsContainer.addView(emptyRow);
+        } else {
+            for (final String tag : tags) {
+                final boolean isSelected = tag.equals(mSelectedTag);
+                rowsContainer.addView(buildTagPopupRow(
+                        getString(R.string.filter_tag_title_format, tag),
+                        isSelected,
+                        new View.OnClickListener() {
+                            @Override
+                            public void onClick(View v) {
+                                dismissTagFilterPopup();
+                                setTagFilter(isSelected ? null : tag);
+                            }
+                        }));
+            }
+        }
+
+        scrollView.addView(rowsContainer, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        cardRoot.addView(scrollView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        int screenWidth = getResources().getDisplayMetrics().widthPixels;
+        int screenHeight = getResources().getDisplayMetrics().heightPixels;
+        int desiredWidth = Math.min(
+                UiInsetsHelper.dpToPx(this, 220f),
+                Math.max(UiInsetsHelper.dpToPx(this, 160f), screenWidth - UiInsetsHelper.dpToPx(this, 32f)));
+        int maxPopupHeight = Math.min(
+                UiInsetsHelper.dpToPx(this, 300f),
+                (int) (screenHeight * 0.45f));
+
+        cardRoot.measure(
+                View.MeasureSpec.makeMeasureSpec(desiredWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(maxPopupHeight, View.MeasureSpec.AT_MOST));
+        int finalHeight = Math.min(cardRoot.getMeasuredHeight(), maxPopupHeight);
+
+        mTagFilterPopup = new PopupWindow(cardRoot, desiredWidth, finalHeight, true);
+        mTagFilterPopup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        mTagFilterPopup.setOutsideTouchable(true);
+        mTagFilterPopup.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
+        mTagFilterPopup.setElevation(UiInsetsHelper.dpToPx(this, 8f));
+        mTagFilterPopup.setOnDismissListener(new PopupWindow.OnDismissListener() {
             @Override
-            public void onClick(View v) {
-                setTagFilter(isSelected ? null : tagValue);
+            public void onDismiss() {
+                mTagFilterPopup = null;
             }
         });
 
-        mCategoryChipsContainer.addView(chip);
+        int anchorWidth = mBtnTagFilterContainer.getWidth();
+        int xOff = anchorWidth - desiredWidth;
+        int yOff = UiInsetsHelper.dpToPx(this, 6f);
+        mTagFilterPopup.showAsDropDown(mBtnTagFilterContainer, xOff, yOff);
+    }
+
+    /**
+     * 构建标签筛选浮层中的单行纸墨选项视图（含暖黄选中态、水波纹与右侧对勾图标）。
+     *
+     * @param label           行展示文本
+     * @param isSelected      是否处于当前选中状态
+     * @param onClickListener 点击回调
+     * @return 构建完成的行容器视图
+     */
+    private View buildTagPopupRow(String label, boolean isSelected, View.OnClickListener onClickListener) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(UiInsetsHelper.dpToPx(this, 40f));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setPadding(
+                UiInsetsHelper.dpToPx(this, 10f),
+                UiInsetsHelper.dpToPx(this, 8f),
+                UiInsetsHelper.dpToPx(this, 10f),
+                UiInsetsHelper.dpToPx(this, 8f));
+
+        GradientDrawable rowBg = new GradientDrawable();
+        rowBg.setShape(GradientDrawable.RECTANGLE);
+        rowBg.setCornerRadius(UiInsetsHelper.dpToPx(this, 8f));
+        rowBg.setColor(isSelected ? 0xFFFFF4D9 : 0x00000000);
+        row.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x1A1F1F23), rowBg, null));
+
+        TextView textView = new TextView(this);
+        textView.setText(label);
+        textView.setTextSize(13.5f);
+        textView.setSingleLine(true);
+        textView.setEllipsize(TextUtils.TruncateAt.END);
+        textView.setTextColor(isSelected ? 0xFF1A1A1A : 0xFF4B5563);
+        textView.setTypeface(Typeface.create(Typeface.DEFAULT,
+                isSelected ? Typeface.BOLD : Typeface.NORMAL));
+        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+        row.addView(textView, textLp);
+
+        ImageView checkView = new ImageView(this);
+        int checkSize = UiInsetsHelper.dpToPx(this, 16f);
+        checkView.setImageResource(R.drawable.card_ic_check);
+        checkView.setColorFilter(0xFF1A1A1A, PorterDuff.Mode.SRC_IN);
+        checkView.setVisibility(isSelected ? View.VISIBLE : View.INVISIBLE);
+        LinearLayout.LayoutParams checkLp = new LinearLayout.LayoutParams(checkSize, checkSize);
+        checkLp.leftMargin = UiInsetsHelper.dpToPx(this, 8f);
+        row.addView(checkView, checkLp);
+
+        row.setOnClickListener(onClickListener);
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        row.setLayoutParams(rowLp);
+        return row;
+    }
+
+    /**
+     * 安全关闭当前展示中的标签筛选浮层。
+     */
+    void dismissTagFilterPopup() {
+        if (mTagFilterPopup != null) {
+            PopupWindow popup = mTagFilterPopup;
+            mTagFilterPopup = null;
+            if (popup.isShowing()) {
+                popup.dismiss();
+            }
+        }
+    }
+
+    /**
+     * 获取当前显示中的标签筛选浮层实例（仅供仪器测试校验浮层展示与交互）。
+     *
+     * @return 当前浮层实例，未显示时为 {@code null}
+     */
+    PopupWindow getTagFilterPopup() {
+        return mTagFilterPopup;
     }
 
     /**
@@ -1026,7 +1435,10 @@ public class NotesList extends ListActivity {
             tag = null;
         }
         mSelectedTag = tag;
-        refreshCategoryFilterBar();
+        if (mCachedAvailableTags.isEmpty() && mCurrentWorkspace == WORKSPACE_ACTIVE) {
+            mCachedAvailableTags = TagHelper.queryDistinctTags(getContentResolver(), mCurrentCategory);
+        }
+        updateTagFilterButton(mCachedAvailableTags);
         updateNavigationAndTitle();
         performQuery(mCurrentFilter);
     }
@@ -1052,9 +1464,7 @@ public class NotesList extends ListActivity {
         chip.setTextSize(13);
         chip.setGravity(Gravity.CENTER);
         chip.setMinHeight(UiInsetsHelper.dpToPx(this, 34f));
-
-        boolean isSelected = (mCurrentCategory == null && categoryValue == null)
-                || (mCurrentCategory != null && mCurrentCategory.equals(categoryValue));
+        chip.setTag(categoryValue);
 
         int padH = UiInsetsHelper.dpToPx(this, 12f);
         int padV = UiInsetsHelper.dpToPx(this, 6f);
@@ -1065,21 +1475,7 @@ public class NotesList extends ListActivity {
         lp.rightMargin = UiInsetsHelper.dpToPx(this, 8f);
         chip.setLayoutParams(lp);
 
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(UiInsetsHelper.dpToPx(this, 8f));
-
-        if (isSelected) {
-            bg.setColor(0xFF1F1F23);
-            chip.setTextColor(0xFFFFFFFF);
-            chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        } else {
-            bg.setColor(0xFFECEEF2);
-            chip.setTextColor(0xFF4B5563);
-            chip.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.NORMAL));
-        }
-        chip.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(isSelected ? 0x2EFFFFFF : 0x1A1F1F23), bg, null));
+        applyCategoryChipStyle(chip, isCategorySelected(categoryValue));
 
         chip.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -1092,13 +1488,61 @@ public class NotesList extends ListActivity {
     }
 
     /**
-     * 设置当前激活的笔记本分类筛选并刷新列表。
+     * 为单个分类胶囊应用或原地更新纸墨选中/未选中视觉样式，避免无变化时重复创建 Drawable。
+     *
+     * @param chip       分类胶囊文本视图
+     * @param isSelected 是否处于当前选中态
+     */
+    private void applyCategoryChipStyle(TextView chip, boolean isSelected) {
+        Object prevState = chip.getTag(R.id.category_chips_container);
+        Drawable existingBg = chip.getBackground();
+        if (prevState instanceof Boolean
+                && ((Boolean) prevState).booleanValue() == isSelected
+                && existingBg instanceof RippleDrawable) {
+            return;
+        }
+
+        int fillColor = isSelected ? 0xFF1F1F23 : 0xFFECEEF2;
+        int rippleColor = isSelected ? 0x2EFFFFFF : 0x1A1F1F23;
+        chip.setTextColor(isSelected ? 0xFFFFFFFF : 0xFF4B5563);
+        chip.setTypeface(Typeface.create(Typeface.DEFAULT,
+                isSelected ? Typeface.BOLD : Typeface.NORMAL));
+
+        if (prevState instanceof Boolean && existingBg instanceof RippleDrawable) {
+            RippleDrawable ripple = (RippleDrawable) existingBg;
+            if (ripple.getNumberOfLayers() > 0 && ripple.getDrawable(0) instanceof GradientDrawable) {
+                ((GradientDrawable) ripple.getDrawable(0)).setColor(fillColor);
+                ripple.setColor(ColorStateList.valueOf(rippleColor));
+                chip.setTag(R.id.category_chips_container, Boolean.valueOf(isSelected));
+                return;
+            }
+        }
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setShape(GradientDrawable.RECTANGLE);
+        bg.setCornerRadius(UiInsetsHelper.dpToPx(this, 8f));
+        bg.setColor(fillColor);
+        chip.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(rippleColor), bg, null));
+        chip.setTag(R.id.category_chips_container, Boolean.valueOf(isSelected));
+    }
+
+    /**
+     * 设置当前激活的笔记本分类筛选，校验关联标签有效性并刷新列表。
      *
      * @param category 分类名称（{@code null} 为全部，{@code ""} 为未分类）
      */
     void setCategoryFilter(String category) {
         mCurrentCategory = category;
-        refreshCategoryFilterBar();
+        if (mCategoryChipsContainer != null
+                && !mRenderedCategoryKeys.isEmpty()
+                && mCategoryChipsContainer.getChildCount() == mRenderedCategoryKeys.size()) {
+            updateCategoryChipSelectionInPlace();
+            refreshAvailableTagsForCurrentCategory();
+            updateTagFilterButton(mCachedAvailableTags);
+        } else {
+            refreshCategoryFilterBar();
+        }
         updateNavigationAndTitle();
         performQuery(mCurrentFilter);
     }
@@ -1519,7 +1963,7 @@ public class NotesList extends ListActivity {
 
         if (mCurrentWorkspace == WORKSPACE_TRASHED) {
             // Permanent hard delete
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle(R.string.dialog_delete_title)
                     .setMessage(getString(R.string.dialog_batch_delete_message, mSelectedIds.size()))
                     .setPositiveButton(R.string.dialog_delete_confirm, new DialogInterface.OnClickListener() {
@@ -1541,7 +1985,9 @@ public class NotesList extends ListActivity {
                         }
                     })
                     .setNegativeButton(R.string.dialog_delete_cancel, null)
-                    .show();
+                    .create();
+            dialog.show();
+            PaperDialogHelper.applyPaperStyle(dialog, this, true);
         } else {
             // Soft delete into Trash
             int count = 0;
@@ -1659,7 +2105,7 @@ public class NotesList extends ListActivity {
      * 弹窗二次确认后清空“最近删除”回收站内的全部笔记。
      */
     void emptyTrash() {
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.dialog_empty_trash_title)
                 .setMessage(R.string.dialog_empty_trash_message)
                 .setPositiveButton(R.string.dialog_empty_trash_confirm, new DialogInterface.OnClickListener() {
@@ -1676,7 +2122,9 @@ public class NotesList extends ListActivity {
                     }
                 })
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
+                .create();
+        dialog.show();
+        PaperDialogHelper.applyPaperStyle(dialog, this, true);
     }
 
     /**
@@ -1721,7 +2169,7 @@ public class NotesList extends ListActivity {
      * @param title  笔记标题（保留签名兼容）
      */
     void confirmAndDeleteNote(final long noteId, String title) {
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.dialog_delete_title)
                 .setMessage(getString(R.string.dialog_delete_message))
                 .setPositiveButton(R.string.dialog_delete_confirm, new DialogInterface.OnClickListener() {
@@ -1731,12 +2179,45 @@ public class NotesList extends ListActivity {
                     }
                 })
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
+                .create();
+        dialog.show();
+        PaperDialogHelper.applyPaperStyle(dialog, this, true);
     }
 
     // =========================================================================
     // Options & Context Menu Handling
     // =========================================================================
+
+    /**
+     * 取消尚未触发的搜索防抖回调。
+     */
+    private void cancelPendingSearch() {
+        if (mPendingSearchRunnable != null) {
+            mSearchHandler.removeCallbacks(mPendingSearchRunnable);
+            mPendingSearchRunnable = null;
+        }
+    }
+
+    /**
+     * 按 200ms 防抖延迟调度搜索查询；当输入为空时立即取消待执行任务并立刻刷新列表。
+     *
+     * @param queryText 搜索框输入文本
+     */
+    private void scheduleDebouncedQuery(final String queryText) {
+        cancelPendingSearch();
+        if (queryText == null || queryText.trim().length() == 0) {
+            performQuery(queryText);
+            return;
+        }
+        mPendingSearchRunnable = new Runnable() {
+            @Override
+            public void run() {
+                mPendingSearchRunnable = null;
+                performQuery(queryText);
+            }
+        };
+        mSearchHandler.postDelayed(mPendingSearchRunnable, SEARCH_DEBOUNCE_MS);
+    }
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
@@ -1752,19 +2233,21 @@ public class NotesList extends ListActivity {
                 searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
                     @Override
                     public boolean onQueryTextSubmit(String query) {
+                        cancelPendingSearch();
                         performQuery(query);
                         return true;
                     }
 
                     @Override
                     public boolean onQueryTextChange(String newText) {
-                        performQuery(newText);
+                        scheduleDebouncedQuery(newText);
                         return true;
                     }
                 });
                 searchView.setOnCloseListener(new SearchView.OnCloseListener() {
                     @Override
                     public boolean onClose() {
+                        cancelPendingSearch();
                         performQuery(null);
                         return false;
                     }
@@ -2111,7 +2594,7 @@ public class NotesList extends ListActivity {
                 getString(R.string.backup_action_copy_json)
         };
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.dialog_backup_title)
                 .setItems(options, new DialogInterface.OnClickListener() {
                     @Override
@@ -2156,6 +2639,8 @@ public class NotesList extends ListActivity {
                     }
                 })
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
+                .create();
+        dialog.show();
+        PaperDialogHelper.applyPaperStyle(dialog, this, false);
     }
 }

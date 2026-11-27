@@ -11,7 +11,7 @@
         android:layout_height="match_parent"
         android:orientation="vertical">
 
-        <!-- Single-row top navigation: [Notebook Hub Icon] + [Category Chips OR Workspace Banner] -->
+        <!-- Single-row top navigation: [Notebook Hub Icon] + [Category Chips + Fixed Tag Filter OR Workspace Banner] -->
         <LinearLayout
             android:id="@+id/top_navigation_row"
             android:layout_width="match_parent"
@@ -48,6 +48,61 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal" />
             </HorizontalScrollView>
+
+            <!-- Fixed right-end tag filter trigger container (WORKSPACE_ACTIVE, Plan A1) -->
+            <LinearLayout
+                android:id="@+id/btn_tag_filter_container"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minHeight="34dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/btn_tag_filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:contentDescription="@string/tag_filter_button_desc"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:maxWidth="132dp"
+                    android:minHeight="34dp"
+                    android:minWidth="36dp"
+                    android:paddingLeft="11dp"
+                    android:paddingRight="11dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_clear_tag_filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="true"
+                    android:contentDescription="@string/tag_filter_clear_desc"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:minHeight="34dp"
+                    android:minWidth="28dp"
+                    android:paddingLeft="4dp"
+                    android:paddingRight="10dp"
+                    android:paddingTop="6dp"
+                    android:paddingBottom="6dp"
+                    android:singleLine="true"
+                    android:textColor="@color/surface_white"
+                    android:textSize="14sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+            </LinearLayout>
 
             <!-- Space banner bar (WORKSPACE_ARCHIVED / WORKSPACE_TRASHED) -->
             <RelativeLayout

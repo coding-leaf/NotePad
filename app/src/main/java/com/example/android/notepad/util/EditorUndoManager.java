@@ -98,6 +98,19 @@ public final class EditorUndoManager {
     }
 
     /**
+     * 懒加载快照提供接口，使连续打字防抖窗口内无需逐字序列化全部富文本 Span，
+     * 仅在防抖到期或显式刷盘时才按需采样快照。
+     */
+    public interface SnapshotProvider {
+        /**
+         * 捕获当前编辑器的最新快照。
+         *
+         * @return 当前编辑器不可变快照，允许在控件不可用时返回 {@code null}
+         */
+        EditorSnapshot capture();
+    }
+
+    /**
      * 撤销/重做可用状态变更监听接口，供顶栏刷新按钮可点态与透明度。
      */
     public interface HistoryStateListener {
@@ -115,13 +128,14 @@ public final class EditorUndoManager {
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private EditorSnapshot mCurrentSnapshot;
     private EditorSnapshot mPendingSnapshot;
+    private SnapshotProvider mPendingSnapshotProvider;
     private boolean mIsReplaying = false;
     private HistoryStateListener mListener;
 
     private final Runnable mDebounceCommitRunnable = new Runnable() {
         @Override
         public void run() {
-            flushPending();
+            flushPendingTypingCommit();
         }
     };
 
@@ -191,6 +205,31 @@ public final class EditorUndoManager {
         mRedoStack.clear();
         mCurrentSnapshot = initialSnapshot;
         mPendingSnapshot = null;
+        mPendingSnapshotProvider = null;
+        notifyStateChanged();
+    }
+
+    /**
+     * 调度一次懒快照防抖提交（{@value #TYPING_DEBOUNCE_MS} 毫秒内连续打字仅记录回调，
+     * 直到防抖到期或显式刷盘时才调用 {@link SnapshotProvider#capture()} 序列化富文本）。
+     *
+     * @param provider 按需生成最新编辑器快照的提供器
+     */
+    public void scheduleTypingCommit(SnapshotProvider provider) {
+        if (mIsReplaying || provider == null) {
+            return;
+        }
+        if (mCurrentSnapshot == null) {
+            mCurrentSnapshot = provider.capture();
+            notifyStateChanged();
+            return;
+        }
+        mHandler.removeCallbacks(mDebounceCommitRunnable);
+        // 新输入使重做分支失效，延迟到防抖到期时再真正捕获快照与序列化 Span
+        mRedoStack.clear();
+        mPendingSnapshot = null;
+        mPendingSnapshotProvider = provider;
+        mHandler.postDelayed(mDebounceCommitRunnable, TYPING_DEBOUNCE_MS);
         notifyStateChanged();
     }
 
@@ -209,6 +248,7 @@ public final class EditorUndoManager {
             return;
         }
         mHandler.removeCallbacks(mDebounceCommitRunnable);
+        mPendingSnapshotProvider = null;
         if (mCurrentSnapshot.contentEquals(snapshot)) {
             mPendingSnapshot = null;
             mCurrentSnapshot = snapshot;
@@ -233,19 +273,39 @@ public final class EditorUndoManager {
         }
         cancelPendingDebounce();
         mPendingSnapshot = null;
+        mPendingSnapshotProvider = null;
         commitSnapshotInternal(snapshot);
     }
 
     /**
-     * 将尚未落盘的防抖输入快照立即提交进撤销栈。
+     * 将尚未落盘的防抖输入快照（含懒快照提供器）立即采样并提交进撤销栈。
      */
-    public void flushPending() {
+    public void flushPendingTypingCommit() {
         mHandler.removeCallbacks(mDebounceCommitRunnable);
+        if (mPendingSnapshotProvider != null) {
+            SnapshotProvider provider = mPendingSnapshotProvider;
+            mPendingSnapshotProvider = null;
+            mPendingSnapshot = null;
+            EditorSnapshot captured = provider.capture();
+            if (captured != null) {
+                commitSnapshotInternal(captured);
+            } else {
+                notifyStateChanged();
+            }
+            return;
+        }
         if (mPendingSnapshot != null) {
             EditorSnapshot pending = mPendingSnapshot;
             mPendingSnapshot = null;
             commitSnapshotInternal(pending);
         }
+    }
+
+    /**
+     * 将尚未落盘的防抖输入快照立即提交进撤销栈（委托至 {@link #flushPendingTypingCommit()}）。
+     */
+    public void flushPending() {
+        flushPendingTypingCommit();
     }
 
     /**
@@ -298,8 +358,7 @@ public final class EditorUndoManager {
         if (mIsReplaying) {
             return null;
         }
-        cancelPendingDebounce();
-        mPendingSnapshot = null;
+        flushPendingTypingCommit();
         if (mRedoStack.isEmpty()) {
             notifyStateChanged();
             return null;
@@ -319,10 +378,14 @@ public final class EditorUndoManager {
     public void release() {
         cancelPendingDebounce();
         mPendingSnapshot = null;
+        mPendingSnapshotProvider = null;
         mListener = null;
     }
 
     private boolean hasPendingChange() {
+        if (mPendingSnapshotProvider != null && mCurrentSnapshot != null) {
+            return true;
+        }
         return mPendingSnapshot != null
                 && mCurrentSnapshot != null
                 && !mCurrentSnapshot.contentEquals(mPendingSnapshot);

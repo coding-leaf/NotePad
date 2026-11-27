@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * 结构化多标签解析、规范化、序列化与 SQLite 精确边界筛选工具类。
@@ -42,6 +43,11 @@ public final class TagHelper {
 
     /** 单个标签允许保留的最大字符长度。 */
     public static final int MAX_TAG_LENGTH = 20;
+
+    /** 预编译标签换行与制表符清洗正则，避免重复编译开销。 */
+    private static final Pattern TOKEN_WHITESPACE_PATTERN = Pattern.compile("[\\r\\n\\t]+");
+    /** 预编译连续空格压缩正则。 */
+    private static final Pattern MULTI_SPACE_PATTERN = Pattern.compile(" +");
 
     /** 纯静态工具类禁止实例化。 */
     private TagHelper() {}
@@ -172,23 +178,55 @@ public final class TagHelper {
     }
 
     /**
-     * 查询所有活跃状态（{@link NotePad.Notes#STATUS_ACTIVE}）的便签，提取去重后的全部标签列表，
+     * 查询所有活跃状态（{@link NotePad.Notes#STATUS_ACTIVE} 或 {@code NULL}）的便签，提取去重后的全部标签列表，
      * 并按最近修改的便签优先顺序返回。
      *
      * @param resolver 用于查询便签数据库的内容解析器，允许为 {@code null}
      * @return 去重后的标签列表；若 {@code resolver} 为 {@code null} 或无标签则返回空列表
      */
     public static List<String> queryDistinctTags(ContentResolver resolver) {
+        return queryDistinctTags(resolver, null);
+    }
+
+    /**
+     * 查询指定笔记本分类下所有活跃状态（{@link NotePad.Notes#STATUS_ACTIVE} 或 {@code NULL}）便签的去重标签列表，
+     * 并按最近修改的便签优先顺序返回。
+     *
+     * @param resolver       用于查询便签数据库的内容解析器，允许为 {@code null}
+     * @param categoryFilter 笔记本分类筛选条件：{@code null} 表示全部活跃笔记，
+     *                       空串 {@code ""} 表示未分类笔记，非空字符串表示指定分类名称
+     * @return 去重后的标签列表；若 {@code resolver} 为 {@code null} 或无标签则返回空列表
+     */
+    public static List<String> queryDistinctTags(ContentResolver resolver, String categoryFilter) {
         if (resolver == null) {
             return new ArrayList<String>();
         }
+        StringBuilder selection = new StringBuilder();
+        List<String> args = new ArrayList<String>();
+        selection.append("(")
+                .append(NotePad.Notes.COLUMN_NAME_STATUS).append(" IS NULL OR ")
+                .append(NotePad.Notes.COLUMN_NAME_STATUS).append(" = ?)");
+        args.add(String.valueOf(NotePad.Notes.STATUS_ACTIVE));
+        selection.append(" AND ").append(NotePad.Notes.COLUMN_NAME_TAGS).append(" IS NOT NULL");
+        selection.append(" AND ").append(NotePad.Notes.COLUMN_NAME_TAGS).append(" != ''");
+
+        if (categoryFilter != null) {
+            if (categoryFilter.isEmpty()) {
+                selection.append(" AND (")
+                        .append(NotePad.Notes.COLUMN_NAME_CATEGORY).append(" IS NULL OR ")
+                        .append(NotePad.Notes.COLUMN_NAME_CATEGORY).append(" = '')");
+            } else {
+                selection.append(" AND ").append(NotePad.Notes.COLUMN_NAME_CATEGORY).append(" = ?");
+                args.add(categoryFilter);
+            }
+        }
+
         Set<String> distinct = new LinkedHashSet<String>();
         Cursor cursor = resolver.query(
                 NotePad.Notes.CONTENT_URI,
                 new String[] { NotePad.Notes.COLUMN_NAME_TAGS },
-                NotePad.Notes.COLUMN_NAME_STATUS + " = ? AND "
-                        + NotePad.Notes.COLUMN_NAME_TAGS + " != ''",
-                new String[] { String.valueOf(NotePad.Notes.STATUS_ACTIVE) },
+                selection.toString(),
+                args.toArray(new String[args.size()]),
                 NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE + " DESC"
         );
         if (cursor != null) {
@@ -215,11 +253,11 @@ public final class TagHelper {
         if (raw == null) {
             return "";
         }
-        String token = raw.replaceAll("[\\r\\n\\t]+", " ").trim();
+        String token = TOKEN_WHITESPACE_PATTERN.matcher(raw).replaceAll(" ").trim();
         while (token.startsWith("#")) {
             token = token.substring(1).trim();
         }
-        token = token.replaceAll(" +", " ");
+        token = MULTI_SPACE_PATTERN.matcher(token).replaceAll(" ");
         if (token.length() > MAX_TAG_LENGTH) {
             token = token.substring(0, MAX_TAG_LENGTH).trim();
         }

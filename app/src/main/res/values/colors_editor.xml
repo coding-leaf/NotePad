@@ -21,6 +21,7 @@
 
     <color name="editor_cell_bg">#F5F5F7</color>
     <color name="editor_cell_selected_bg">#FFF4D9</color>
+    <color name="editor_cell_selected_border">#F2D08B</color>
     <color name="editor_cell_pressed_bg">#EAECEF</color>
     <color name="editor_slash_badge_bg">#FFF4D9</color>
 </resources>

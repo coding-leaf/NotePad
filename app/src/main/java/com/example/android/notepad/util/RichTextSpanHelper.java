@@ -582,7 +582,43 @@ public final class RichTextSpanHelper {
         if (bounds[0] >= bounds[1]) {
             return false;
         }
-        return isRangeCovered(text, bounds[0], bounds[1], spanClass);
+        return isBlockRangeCoveredByLines(text, bounds[0], bounds[1], spanClass);
+    }
+
+    /**
+     * 逐行检查 {@code [blockStart, blockEnd)} 区间内所有非空行是否均被指定块级 Span 覆盖，
+     * 自动跳过行间 {@code '\n'} 换行符间隙，避免跨多行选区被误判为未覆盖。
+     *
+     * @param text       源富文本字符序列
+     * @param blockStart 首行起点
+     * @param blockEnd   末行终点（不含末尾换行符）
+     * @param spanClass  目标块级标记 Span 类
+     * @return 区间内至少存在一行非空文本且所有非空行均被覆盖时返回 {@code true}
+     */
+    private static boolean isBlockRangeCoveredByLines(Spanned text, int blockStart, int blockEnd,
+                                                      Class<?> spanClass) {
+        if (blockStart >= blockEnd) {
+            return false;
+        }
+        boolean foundNonEmptyLine = false;
+        int cursor = blockStart;
+        while (cursor <= blockEnd) {
+            int lineEnd = cursor;
+            while (lineEnd < blockEnd && text.charAt(lineEnd) != '\n') {
+                lineEnd++;
+            }
+            if (lineEnd > cursor) {
+                foundNonEmptyLine = true;
+                if (!isRangeCovered(text, cursor, lineEnd, spanClass)) {
+                    return false;
+                }
+            }
+            if (lineEnd >= blockEnd) {
+                break;
+            }
+            cursor = lineEnd + 1;
+        }
+        return foundNonEmptyLine;
     }
 
     /**
@@ -625,7 +661,12 @@ public final class RichTextSpanHelper {
         int end = Math.max(0, Math.min(Math.max(selStart, selEnd), len));
 
         if (start == end) {
-            Object[] spans = text.getSpans(0, len, spanClass);
+            if (start <= 0) {
+                return false;
+            }
+            int queryStart = Math.max(0, start - 1);
+            int queryEnd = Math.min(len, start + 1);
+            Object[] spans = text.getSpans(queryStart, queryEnd, spanClass);
             if (spans == null) {
                 return false;
             }
@@ -805,7 +846,7 @@ public final class RichTextSpanHelper {
         }
 
         Class<?> targetClass = getSpanClassForType(targetType);
-        boolean covered = isRangeCovered(editable, lineStart, lineEnd, targetClass);
+        boolean covered = isBlockRangeCoveredByLines(editable, lineStart, lineEnd, targetClass);
         if (covered) {
             stripBlockHeadingSpanInRange(editable, lineStart, lineEnd, targetType);
             return false;
@@ -857,7 +898,7 @@ public final class RichTextSpanHelper {
         }
 
         Class<?> targetClass = getSpanClassForType(alignType);
-        boolean covered = isRangeCovered(editable, lineStart, lineEnd, targetClass);
+        boolean covered = isBlockRangeCoveredByLines(editable, lineStart, lineEnd, targetClass);
         if (covered) {
             stripBlockHeadingSpanInRange(editable, lineStart, lineEnd, alignType);
             return false;
@@ -1543,12 +1584,14 @@ public final class RichTextSpanHelper {
      */
     private static int[] findLineBoundsForSelection(CharSequence text, int start, int end) {
         int len = text.length();
-        String str = text.toString();
-        int lineStart = (start == 0) ? 0 : (str.lastIndexOf('\n', start - 1) + 1);
-        int effectiveEnd = (end > start && end > 0 && str.charAt(end - 1) == '\n') ? (end - 1) : end;
-        int lineEnd = str.indexOf('\n', effectiveEnd);
-        if (lineEnd < 0) {
-            lineEnd = len;
+        int lineStart = start;
+        while (lineStart > 0 && text.charAt(lineStart - 1) != '\n') {
+            lineStart--;
+        }
+        int effectiveEnd = (end > start && end > 0 && text.charAt(end - 1) == '\n') ? (end - 1) : end;
+        int lineEnd = effectiveEnd;
+        while (lineEnd < len && text.charAt(lineEnd) != '\n') {
+            lineEnd++;
         }
         return new int[] { lineStart, lineEnd };
     }

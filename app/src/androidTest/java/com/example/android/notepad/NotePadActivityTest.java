@@ -23,6 +23,9 @@ import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.test.ActivityInstrumentationTestCase2;
+import android.text.SpannableString;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -30,14 +33,17 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.PopupMenu;
+import android.widget.PopupWindow;
 import android.widget.TextView;
 
 import com.example.android.notepad.util.CardColorHelper;
+import com.example.android.notepad.util.SearchHighlightHelper;
 import com.example.android.notepad.widget.NotebookHubDialog;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -518,7 +524,16 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
 
         CharSequence matched = activity.highlightText("Android Platform SDK", "android");
         assertEquals("Android Platform SDK", matched.toString());
-        assertTrue(matched instanceof android.text.SpannableString);
+        assertTrue(matched instanceof SpannableString);
+        SpannableString matchedSpannable = (SpannableString) matched;
+        BackgroundColorSpan[] bgSpans = matchedSpannable.getSpans(
+                0, matchedSpannable.length(), BackgroundColorSpan.class);
+        ForegroundColorSpan[] fgSpans = matchedSpannable.getSpans(
+                0, matchedSpannable.length(), ForegroundColorSpan.class);
+        assertEquals(1, bgSpans.length);
+        assertEquals(SearchHighlightHelper.HIGHLIGHT_BG_COLOR, bgSpans[0].getBackgroundColor());
+        assertEquals(1, fgSpans.length);
+        assertEquals(SearchHighlightHelper.HIGHLIGHT_FG_COLOR, fgSpans[0].getForegroundColor());
 
         int[] counts = NotesList.countTodos("Normal line\n\u2610 Todo 1\n\u2611 Todo 2\n\u2611 Todo 3");
         assertEquals(2, counts[0]);
@@ -970,6 +985,19 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         getInstrumentation().waitForIdleSync();
         assertEquals(3, activity.getListAdapter().getCount());
 
+        // 方案 A1：顶部 category_chips_container 仅包含分类胶囊，绝不混入“全部标签”或 #tag
+        LinearLayout chipsContainer = (LinearLayout) activity.findViewById(R.id.category_chips_container);
+        assertNotNull(chipsContainer);
+        String allTagsLabel = activity.getString(R.string.tag_filter_all);
+        for (int i = 0; i < chipsContainer.getChildCount(); i++) {
+            View child = chipsContainer.getChildAt(i);
+            if (child instanceof TextView) {
+                String label = ((TextView) child).getText().toString();
+                assertFalse("category_chips_container 不应出现全部标签胶囊", allTagsLabel.equals(label));
+                assertFalse("category_chips_container 不应出现 #tag 胶囊", label.startsWith("#"));
+            }
+        }
+
         // Verify tag badge rendering and non-focusability on rendered rows
         final ListView listView = activity.getListView();
         runTestOnUiThread(new Runnable() {
@@ -1209,6 +1237,221 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
             }
         });
         getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 校验方案 A1 顶部分类栏与右侧固定 {@code #} 标签筛选浮层解耦逻辑：
+     * 分类栏仅含分类、{@code btn_tag_filter} 浮层按当前分类动态过滤标签、
+     * 选中标签切换胶囊为 {@code #tag ×} 与 {@code 分类 · #tag} 标题、一键清除与切换分类自动重置失效标签。
+     */
+    public void testPlanA1CategoryAndTagPopupDecoupling() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        ContentValues vWork = new ContentValues();
+        vWork.put(NotePad.Notes.COLUMN_NAME_TITLE, "WorkReadNote");
+        vWork.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body work");
+        vWork.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "工作");
+        vWork.put(NotePad.Notes.COLUMN_NAME_TAGS, "阅读,复盘");
+        resolver.insert(NotePad.Notes.CONTENT_URI, vWork);
+
+        ContentValues vLife = new ContentValues();
+        vLife.put(NotePad.Notes.COLUMN_NAME_TITLE, "LifeSportNote");
+        vLife.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body life");
+        vLife.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "生活");
+        vLife.put(NotePad.Notes.COLUMN_NAME_TAGS, "运动");
+        resolver.insert(NotePad.Notes.CONTENT_URI, vLife);
+
+        ContentValues vUncat = new ContentValues();
+        vUncat.put(NotePad.Notes.COLUMN_NAME_TITLE, "UncatEssayNote");
+        vUncat.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body uncat");
+        vUncat.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "");
+        vUncat.put(NotePad.Notes.COLUMN_NAME_TAGS, "随笔");
+        resolver.insert(NotePad.Notes.CONTENT_URI, vUncat);
+
+        ContentValues vEmptyTagCat = new ContentValues();
+        vEmptyTagCat.put(NotePad.Notes.COLUMN_NAME_TITLE, "NoTagCatNote");
+        vEmptyTagCat.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body no tag");
+        vEmptyTagCat.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "纯文字");
+        vEmptyTagCat.put(NotePad.Notes.COLUMN_NAME_TAGS, "");
+        resolver.insert(NotePad.Notes.CONTENT_URI, vEmptyTagCat);
+
+        final LinearLayout chipsContainer =
+                (LinearLayout) activity.findViewById(R.id.category_chips_container);
+        final View tagFilterContainer = activity.findViewById(R.id.btn_tag_filter_container);
+        final TextView btnTagFilter = (TextView) activity.findViewById(R.id.btn_tag_filter);
+        final TextView btnClearTagFilter = (TextView) activity.findViewById(R.id.btn_clear_tag_filter);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setTagFilter(null);
+                activity.setCategoryFilter(null);
+                activity.refreshCategoryFilterBar();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        // 1. 分类栏仅含分类，右侧固定显示 # 入口且清除按钮隐藏
+        assertEquals(5, chipsContainer.getChildCount());
+        String allTagsLabel = activity.getString(R.string.tag_filter_all);
+        for (int i = 0; i < chipsContainer.getChildCount(); i++) {
+            TextView chip = (TextView) chipsContainer.getChildAt(i);
+            String text = chip.getText().toString();
+            assertFalse(allTagsLabel.equals(text));
+            assertFalse(text.startsWith("#"));
+        }
+        assertEquals(View.VISIBLE, tagFilterContainer.getVisibility());
+        assertEquals("#", btnTagFilter.getText().toString());
+        assertEquals(View.GONE, btnClearTagFilter.getVisibility());
+
+        // 2. 切至“工作”分类后点开浮层，应仅显示“工作”分类下的标签（阅读、复盘）
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setCategoryFilter("工作");
+                btnTagFilter.performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        final PopupWindow workPopup = activity.getTagFilterPopup();
+        assertNotNull("点击右侧标签按钮应弹出标签筛选浮层", workPopup);
+        assertTrue(workPopup.isShowing());
+        List<TextView> popupTextViews = collectTextViews(workPopup.getContentView());
+        List<String> popupLabels = new ArrayList<String>();
+        TextView readTagRowText = null;
+        for (TextView tv : popupTextViews) {
+            String label = tv.getText().toString();
+            popupLabels.add(label);
+            if ("#阅读".equals(label)) {
+                readTagRowText = tv;
+            }
+        }
+        assertTrue(popupLabels.contains(allTagsLabel));
+        assertTrue(popupLabels.contains("#阅读"));
+        assertTrue(popupLabels.contains("#复盘"));
+        assertFalse("工作分类标签浮层不应包含生活分类标签", popupLabels.contains("#运动"));
+        assertFalse("工作分类标签浮层不应包含未分类标签", popupLabels.contains("#随笔"));
+        assertNotNull(readTagRowText);
+
+        // 3. 在浮层点击 #阅读 -> 胶囊变为 #阅读 ×、标题变为“工作 · #阅读”
+        final View readTagRow = (View) readTagRowText.getParent();
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                readTagRow.performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertNull("选中标签后浮层应自动关闭", activity.getTagFilterPopup());
+        assertEquals("阅读", activity.getSelectedTag());
+        assertEquals("#阅读", btnTagFilter.getText().toString());
+        assertEquals(View.VISIBLE, btnClearTagFilter.getVisibility());
+        assertEquals(activity.getString(R.string.tag_filter_combined_title, "工作", "阅读"),
+                activity.getTitle().toString());
+        assertEquals(1, activity.getListAdapter().getCount());
+
+        // 4. 点击右侧清除按钮 × -> 恢复为 # 并还原标题为“工作”
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                btnClearTagFilter.performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertNull(activity.getSelectedTag());
+        assertEquals("#", btnTagFilter.getText().toString());
+        assertEquals(View.GONE, btnClearTagFilter.getVisibility());
+        assertEquals("工作", activity.getTitle().toString());
+
+        // 5. 选中“阅读”后切换至不含“阅读”的“生活”分类 -> mSelectedTag 自动清空
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setTagFilter("阅读");
+                activity.setCategoryFilter("生活");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        assertNull("切换至不含当前标签的分类时应自动清除已选标签", activity.getSelectedTag());
+        assertEquals("生活", activity.getTitle().toString());
+        assertEquals(View.VISIBLE, tagFilterContainer.getVisibility());
+        assertEquals("#", btnTagFilter.getText().toString());
+
+        // 6. 切换至无任何标签的分类时隐藏右侧标签筛选按钮
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.setCategoryFilter("纯文字");
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(View.GONE, tagFilterContainer.getVisibility());
+    }
+
+    /**
+     * 校验关键菜单与弹窗文案资源中已彻底清理装饰性 Emoji，仅保留纯文字纸墨表达。
+     */
+    public void testNoDecorativeEmojisInUserFacingStrings() {
+        NotesList activity = getActivity();
+        int[] stringIds = new int[] {
+                R.string.menu_insights,
+                R.string.menu_random_walk,
+                R.string.share_dialog_image,
+                R.string.share_dialog_text,
+                R.string.share_dialog_copy,
+                R.string.random_walk_dialog_title,
+                R.string.random_walk_edit,
+                R.string.random_walk_next,
+                R.string.random_walk_close,
+                R.string.insights_dialog_title,
+                R.string.pinned_section_header,
+                R.string.dialog_category_picker_title,
+                R.string.dialog_category_add_action
+        };
+        for (int resId : stringIds) {
+            String value = activity.getString(resId);
+            assertFalse("文案资源不应残留装饰性 Emoji: " + value, containsDecorativeEmoji(value));
+        }
+
+        String[] presets = activity.getResources().getStringArray(R.array.preset_categories);
+        for (String preset : presets) {
+            assertFalse("预设分类不应残留装饰性 Emoji: " + preset, containsDecorativeEmoji(preset));
+        }
+    }
+
+    private static List<TextView> collectTextViews(View root) {
+        List<TextView> result = new ArrayList<TextView>();
+        if (root instanceof TextView) {
+            result.add((TextView) root);
+        } else if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                result.addAll(collectTextViews(group.getChildAt(i)));
+            }
+        }
+        return result;
+    }
+
+    private static boolean containsDecorativeEmoji(String text) {
+        if (text == null) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isSurrogate(c)) {
+                return true;
+            }
+            if (c >= '\u2600' && c <= '\u27BF' && c != '\u2610' && c != '\u2611') {
+                return true;
+            }
+        }
+        return false;
     }
 }
 

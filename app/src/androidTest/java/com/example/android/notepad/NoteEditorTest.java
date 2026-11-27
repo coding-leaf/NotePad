@@ -25,14 +25,18 @@ import android.database.Cursor;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.test.ActivityInstrumentationTestCase2;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
 import android.text.style.StrikethroughSpan;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.inspector.WindowInspector;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
@@ -41,10 +45,13 @@ import android.widget.TextView;
 
 import com.example.android.notepad.util.PaperPatternHelper;
 import com.example.android.notepad.util.RichTextSpanHelper;
+import com.example.android.notepad.widget.CategoryPickerDialog;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Verifies NoteEditor lifecycle and organizer workflow behavior:
@@ -53,16 +60,52 @@ import java.lang.reflect.Proxy;
  */
 public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor> {
 
+    private NoteEditor mLaunchedActivity;
+
     public NoteEditorTest() {
         super(NoteEditor.class);
     }
 
     @Override
+    public NoteEditor getActivity() {
+        mLaunchedActivity = super.getActivity();
+        return mLaunchedActivity;
+    }
+
+    @Override
     protected void setUp() throws Exception {
         super.setUp();
+        getInstrumentation().waitForIdleSync();
         getInstrumentation().getTargetContext().getContentResolver().delete(
                 NotePad.Notes.CONTENT_URI, null, null
         );
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        final NoteEditor activity = mLaunchedActivity;
+        mLaunchedActivity = null;
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
+            getInstrumentation().runOnMainSync(new Runnable() {
+                @Override
+                public void run() {
+                    activity.finish();
+                }
+            });
+        }
+        super.tearDown();
+        if (activity != null) {
+            long deadline = android.os.SystemClock.uptimeMillis() + 3000L;
+            while (!activity.isDestroyed() && android.os.SystemClock.uptimeMillis() < deadline) {
+                getInstrumentation().waitForIdleSync();
+                try {
+                    Thread.sleep(25L);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+        }
+        getInstrumentation().waitForIdleSync();
     }
 
     private MenuItem createMenuItemWithId(final int itemId) {
@@ -1057,6 +1100,7 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         };
         final TextView btnBullet = (TextView) activity.findViewById(R.id.btn_format_bullet);
         final TextView btnNumber = (TextView) activity.findViewById(R.id.btn_format_number);
+        final TextView btnHighlight = (TextView) activity.findViewById(R.id.btn_format_highlight);
         final TextView btnTodoToggle = (TextView) activity.findViewById(R.id.btn_todo_toggle);
         final TextView btnDivider = (TextView) activity.findViewById(R.id.btn_quick_divider);
         final TextView btnImage = (TextView) activity.findViewById(R.id.btn_quick_image);
@@ -1087,6 +1131,15 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 }
 
                 Drawable todoUnselectedBg = btnTodoToggle.getBackground().getCurrent();
+
+                // 验证高亮按钮“A”默认未选中时文本上无静态写死的 BackgroundColorSpan
+                CharSequence highlightLabel = btnHighlight.getText();
+                if (highlightLabel instanceof Spanned) {
+                    BackgroundColorSpan[] staticBgSpans = ((Spanned) highlightLabel).getSpans(
+                            0, highlightLabel.length(), BackgroundColorSpan.class);
+                    assertEquals("高亮按钮默认文本不应带有静态 BackgroundColorSpan",
+                            0, staticBgSpans.length);
+                }
 
                 // Toggle todo mode on current line
                 btnTodoToggle.performClick();
@@ -1321,6 +1374,7 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
         final View btnDockInsert = activity.findViewById(R.id.btn_dock_insert);
         final View btnPanelClose = activity.findViewById(R.id.btn_editor_panel_close);
         final View btnDone = activity.findViewById(R.id.btn_editor_done);
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
 
         runTestOnUiThread(new Runnable() {
             @Override
@@ -1330,10 +1384,12 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 assertEquals(View.GONE, quickBar.getVisibility());
                 assertEquals(View.GONE, quickDivider.getVisibility());
                 assertEquals(View.GONE, panelContainer.getVisibility());
+                assertTrue(bodyEdit.getShowSoftInputOnFocus());
 
-                // 点击悬浮胶囊“格式” -> 态 3 独占格式面板，悬浮胶囊与贴键盘一级条必须同时 GONE
+                // 点击悬浮胶囊“格式” -> 态 3 独占格式面板，且抑制自动弹键盘以允许点选正文同步格式
                 btnDockFormat.performClick();
                 assertEquals(NoteEditor.BottomPanelMode.FORMAT, activity.getActivePanelMode());
+                assertFalse("打开格式面板时应关闭自动弹键盘", bodyEdit.getShowSoftInputOnFocus());
                 assertEquals(View.GONE, floatingDock.getVisibility());
                 assertEquals(View.GONE, quickBar.getVisibility());
                 assertEquals(View.GONE, quickDivider.getVisibility());
@@ -1345,21 +1401,33 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 assertEquals(View.GONE, panelInsert.getVisibility());
                 assertEquals(View.VISIBLE, btnDone.getVisibility());
 
-                // 关闭格式面板回到态 1 -> 点外观入口切至外观面板
+                // 格式面板展开时点击正文 mText 必须保持格式面板常驻
+                bodyEdit.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.FORMAT, activity.getActivePanelMode());
+                assertEquals(View.VISIBLE, panelContainer.getVisibility());
+                assertFalse(bodyEdit.getShowSoftInputOnFocus());
+
+                // 关闭格式面板回到态 1，并恢复正文自动弹键盘策略 -> 点外观入口切至外观面板
                 btnPanelClose.performClick();
                 assertEquals(NoteEditor.BottomPanelMode.NONE, activity.getActivePanelMode());
+                assertTrue("关闭格式面板后必须恢复 showSoftInputOnFocus", bodyEdit.getShowSoftInputOnFocus());
                 assertEquals(View.VISIBLE, floatingDock.getVisibility());
                 assertEquals(View.GONE, panelContainer.getVisibility());
 
                 btnDockAppearance.performClick();
                 assertEquals(NoteEditor.BottomPanelMode.APPEARANCE, activity.getActivePanelMode());
+                assertTrue(bodyEdit.getShowSoftInputOnFocus());
                 assertEquals(View.GONE, floatingDock.getVisibility());
                 assertEquals(View.GONE, quickBar.getVisibility());
                 assertEquals(View.GONE, panelFormat.getVisibility());
                 assertEquals(View.VISIBLE, panelAppearance.getVisibility());
 
-                // 关闭外观面板回到态 1 -> 点添加入口切至 + 添加面板
-                btnPanelClose.performClick();
+                // 外观面板展开时点击正文仍自动收起面板
+                bodyEdit.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.NONE, activity.getActivePanelMode());
+                assertEquals(View.GONE, panelContainer.getVisibility());
+
+                // 点添加入口切至 + 添加面板，再点正文应同样自动收起
                 btnDockInsert.performClick();
                 assertEquals(NoteEditor.BottomPanelMode.INSERT, activity.getActivePanelMode());
                 assertEquals(View.GONE, floatingDock.getVisibility());
@@ -1367,8 +1435,7 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
                 assertEquals(View.GONE, panelAppearance.getVisibility());
                 assertEquals(View.VISIBLE, panelInsert.getVisibility());
 
-                // 点击面板右上角关闭按钮 -> 收起面板恢复态 1 悬浮胶囊
-                btnPanelClose.performClick();
+                bodyEdit.performClick();
                 assertEquals(NoteEditor.BottomPanelMode.NONE, activity.getActivePanelMode());
                 assertEquals(View.GONE, panelContainer.getVisibility());
                 assertEquals(View.GONE, quickBar.getVisibility());
@@ -1621,5 +1688,242 @@ public class NoteEditorTest extends ActivityInstrumentationTestCase2<NoteEditor>
             }
         });
         getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 校验 Issue #3 回归场景：
+     * 打开格式面板时保持正文 {@code showSoftInputOnFocus == false}，点击或移动选区至不同格式段落时面板常驻
+     * 且标题/行内/列表/对齐按钮实时跟随；聚焦标题框时隔离并复位格式按钮；关闭面板后恢复 {@code true}。
+     */
+    public void testFormatPanelCursorTrackingAndTitleFocusIsolation() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final EditText titleEdit = (EditText) activity.findViewById(R.id.note_title);
+        final EditText bodyEdit = (EditText) activity.findViewById(R.id.note);
+        final View btnDockFormat = activity.findViewById(R.id.btn_dock_format);
+        final View btnPanelClose = activity.findViewById(R.id.btn_editor_panel_close);
+
+        final TextView btnHeading = (TextView) activity.findViewById(R.id.btn_format_heading);
+        final TextView btnSubheading = (TextView) activity.findViewById(R.id.btn_format_subheading);
+        final TextView btnH3 = (TextView) activity.findViewById(R.id.btn_format_h3);
+        final TextView btnBody = (TextView) activity.findViewById(R.id.btn_format_body);
+        final TextView btnQuote = (TextView) activity.findViewById(R.id.btn_format_quote);
+        final TextView btnBold = (TextView) activity.findViewById(R.id.btn_format_bold);
+        final TextView btnItalic = (TextView) activity.findViewById(R.id.btn_format_italic);
+        final TextView btnUnderline = (TextView) activity.findViewById(R.id.btn_format_underline);
+        final TextView btnStrike = (TextView) activity.findViewById(R.id.btn_format_strike);
+        final TextView btnHighlight = (TextView) activity.findViewById(R.id.btn_format_highlight);
+        final TextView btnBullet = (TextView) activity.findViewById(R.id.btn_format_bullet);
+        final TextView btnNumber = (TextView) activity.findViewById(R.id.btn_format_number);
+        final TextView btnAlignLeft = (TextView) activity.findViewById(R.id.btn_align_left);
+        final TextView btnAlignCenter = (TextView) activity.findViewById(R.id.btn_align_center);
+        final TextView btnAlignRight = (TextView) activity.findViewById(R.id.btn_align_right);
+        final TextView btnTodoToggle = (TextView) activity.findViewById(R.id.btn_todo_toggle);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                String line1 = "Heading One";
+                String line2 = "\u2022 Bullet Two";
+                String line3 = "Highlight Three";
+                String line4 = "Multi H1 A\nMulti H1 B";
+                String fullText = line1 + "\n" + line2 + "\n" + line3 + "\n" + line4;
+                bodyEdit.setText(fullText);
+
+                Editable editable = bodyEdit.getText();
+                RichTextSpanHelper.toggleBlockStyle(editable, 0, line1.length(), RichTextSpanHelper.TYPE_HEADING);
+                RichTextSpanHelper.toggleInlineStyle(editable, 0, line1.length(), RichTextSpanHelper.TYPE_BOLD);
+                RichTextSpanHelper.toggleAlignStyle(editable, 0, line1.length(), RichTextSpanHelper.TYPE_ALIGN_CENTER);
+
+                int line2Start = line1.length() + 1;
+                int line3Start = line2Start + line2.length() + 1;
+                int line3End = line3Start + line3.length();
+                RichTextSpanHelper.toggleInlineStyle(editable, line3Start, line3End, RichTextSpanHelper.TYPE_HIGHLIGHT);
+                RichTextSpanHelper.toggleInlineStyle(editable, line3Start, line3End, RichTextSpanHelper.TYPE_ITALIC);
+
+                int line4Start = line3End + 1;
+                RichTextSpanHelper.toggleBlockStyle(editable, line4Start, fullText.length(), RichTextSpanHelper.TYPE_HEADING);
+
+                // 1. 打开格式面板：正文应抑制弹键盘并允许光标自由点选同步
+                bodyEdit.requestFocus();
+                bodyEdit.setSelection(3);
+                btnDockFormat.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.FORMAT, activity.getActivePanelMode());
+                assertFalse(bodyEdit.getShowSoftInputOnFocus());
+
+                // 点选第 1 行：H1 + B + 居中
+                bodyEdit.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.FORMAT, activity.getActivePanelMode());
+                assertTrue(btnHeading.isSelected());
+                assertTrue(btnBold.isSelected());
+                assertTrue(btnAlignCenter.isSelected());
+                assertFalse(btnBody.isSelected());
+                assertFalse(btnBullet.isSelected());
+
+                // 2. 移动光标至第 2 行项目符号正文
+                bodyEdit.setSelection(line2Start + 4);
+                bodyEdit.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.FORMAT, activity.getActivePanelMode());
+                assertTrue(btnBullet.isSelected());
+                assertTrue(btnBody.isSelected());
+                assertTrue(btnAlignLeft.isSelected());
+                assertFalse(btnHeading.isSelected());
+                assertFalse(btnBold.isSelected());
+
+                // 3. 移动光标至第 3 行高亮斜体正文
+                bodyEdit.setSelection(line3Start + 4);
+                assertTrue(btnHighlight.isSelected());
+                assertTrue(btnItalic.isSelected());
+                assertFalse(btnBullet.isSelected());
+
+                // 4. 跨第 4/5 行选区（包含 \n）：H1 仍需识别为激活
+                bodyEdit.setSelection(line4Start + 2, fullText.length() - 2);
+                assertTrue(btnHeading.isSelected());
+
+                // 5. 聚焦标题输入框：所有正文格式/列表/对齐按钮必须统一复位
+                titleEdit.requestFocus();
+                TextView[] allFormatBtns = new TextView[] {
+                        btnHeading, btnSubheading, btnH3, btnBody, btnQuote,
+                        btnBold, btnItalic, btnUnderline, btnStrike, btnHighlight,
+                        btnBullet, btnNumber, btnAlignLeft, btnAlignCenter, btnAlignRight, btnTodoToggle
+                };
+                for (TextView btn : allFormatBtns) {
+                    assertFalse("标题聚焦时格式按钮应复位未选中: " + btn.getId(), btn.isSelected());
+                }
+
+                // 6. 关闭格式面板后必须严格恢复 showSoftInputOnFocus == true
+                btnPanelClose.performClick();
+                assertEquals(NoteEditor.BottomPanelMode.NONE, activity.getActivePanelMode());
+                assertTrue(bodyEdit.getShowSoftInputOnFocus());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+    }
+
+    /**
+     * 校验高亮按钮默认无静态底色 Span，且 {@link CategoryPickerDialog}
+     * 无残留装饰 Emoji 并具有完整的 {@code + 添加分类} 水平内边距。
+     */
+    public void testHighlightButtonAndCategoryPickerDialogPaperStyle() throws Throwable {
+        Intent insertIntent = new Intent(Intent.ACTION_INSERT, NotePad.Notes.CONTENT_URI);
+        setActivityIntent(insertIntent);
+
+        final NoteEditor activity = getActivity();
+        assertNotNull(activity);
+
+        final TextView btnHighlight = (TextView) activity.findViewById(R.id.btn_format_highlight);
+        final TextView categoryChip = (TextView) activity.findViewById(R.id.btn_category_chip);
+        assertNotNull(btnHighlight);
+        assertNotNull(categoryChip);
+
+        // 1. 高亮按钮默认文本不得带有静态 BackgroundColorSpan
+        CharSequence highlightText = btnHighlight.getText();
+        if (highlightText instanceof Spanned) {
+            BackgroundColorSpan[] spans = ((Spanned) highlightText).getSpans(
+                    0, highlightText.length(), BackgroundColorSpan.class);
+            assertEquals(0, spans.length);
+        }
+
+        // 2. 预设分类列表不含任何 Emoji
+        List<String> presets = CategoryPickerDialog.getPresetCategories(activity);
+        assertFalse(presets.isEmpty());
+        for (String preset : presets) {
+            assertFalse("预设分类不应包含 Emoji: " + preset, containsDecorativeEmoji(preset));
+        }
+
+        // 3. 弹出“选择分类”弹窗，校验视图树中无 Emoji 且“+ 添加分类”胶囊左右 padding > 0
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                categoryChip.performClick();
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            runTestOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    List<View> windowViews = WindowInspector.getGlobalWindowViews();
+                    String dialogTitle = activity.getString(R.string.dialog_category_picker_title);
+                    String addActionText = activity.getString(R.string.dialog_category_add_action);
+                    String cancelText = activity.getString(R.string.dialog_delete_cancel);
+
+                    View pickerRoot = null;
+                    for (int i = windowViews.size() - 1; i >= 0; i--) {
+                        View root = windowViews.get(i);
+                        List<TextView> tvs = collectTextViews(root);
+                        for (TextView tv : tvs) {
+                            if (dialogTitle.equals(tv.getText().toString())) {
+                                pickerRoot = root;
+                                break;
+                            }
+                        }
+                        if (pickerRoot != null) {
+                            break;
+                        }
+                    }
+                    assertNotNull("应能找到当前显示的 CategoryPickerDialog 窗口", pickerRoot);
+
+                    TextView addCategoryBtn = null;
+                    TextView cancelBtn = null;
+                    List<TextView> dialogTextViews = collectTextViews(pickerRoot);
+                    for (TextView tv : dialogTextViews) {
+                        String text = tv.getText().toString();
+                        assertFalse("CategoryPickerDialog 不应包含任何 Emoji: " + text,
+                                containsDecorativeEmoji(text));
+                        if (addActionText.equals(text)) {
+                            addCategoryBtn = tv;
+                        } else if (cancelText.equals(text)) {
+                            cancelBtn = tv;
+                        }
+                    }
+
+                    assertNotNull("应找到 + 添加分类 按钮", addCategoryBtn);
+                    assertTrue("+ 添加分类 按钮左内边距必须 > 0", addCategoryBtn.getPaddingLeft() > 0);
+                    assertTrue("+ 添加分类 按钮右内边距必须 > 0", addCategoryBtn.getPaddingRight() > 0);
+                    assertTrue("+ 添加分类 按钮宽度应大于水平内边距之和",
+                            addCategoryBtn.getWidth() > addCategoryBtn.getPaddingLeft() + addCategoryBtn.getPaddingRight());
+
+                    if (cancelBtn != null) {
+                        cancelBtn.performClick();
+                    }
+                }
+            });
+            getInstrumentation().waitForIdleSync();
+        }
+    }
+
+    private static List<TextView> collectTextViews(View root) {
+        List<TextView> result = new ArrayList<TextView>();
+        if (root instanceof TextView) {
+            result.add((TextView) root);
+        } else if (root instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) root;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                result.addAll(collectTextViews(group.getChildAt(i)));
+            }
+        }
+        return result;
+    }
+
+    private static boolean containsDecorativeEmoji(String text) {
+        if (text == null) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isSurrogate(c)) {
+                return true;
+            }
+            if (c >= '\u2600' && c <= '\u27BF' && c != '\u2610' && c != '\u2611') {
+                return true;
+            }
+        }
+        return false;
     }
 }

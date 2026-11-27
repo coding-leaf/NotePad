@@ -20,6 +20,7 @@ import com.example.android.notepad.util.CardColorHelper;
 import com.example.android.notepad.util.EditorUndoManager;
 import com.example.android.notepad.util.NoteCardRenderer;
 import com.example.android.notepad.util.NoteShareHelper;
+import com.example.android.notepad.util.PaperDialogHelper;
 import com.example.android.notepad.util.PaperPatternHelper;
 import com.example.android.notepad.util.RichTextSpanHelper;
 import com.example.android.notepad.util.TagHelper;
@@ -41,9 +42,13 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.Resources;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Shader;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -55,7 +60,6 @@ import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextWatcher;
-import android.text.style.BackgroundColorSpan;
 import android.text.style.DynamicDrawableSpan;
 import android.util.AttributeSet;
 import android.util.Log;
@@ -285,11 +289,19 @@ public class NoteEditor extends Activity {
 
     // 撤销/重做与软键盘/面板防跳动状态
     private final EditorUndoManager mUndoManager = new EditorUndoManager();
+    private final EditorUndoManager.SnapshotProvider mSnapshotProvider =
+            new EditorUndoManager.SnapshotProvider() {
+                @Override
+                public EditorUndoManager.EditorSnapshot capture() {
+                    return captureEditorSnapshot();
+                }
+            };
     private BottomPanelMode mActivePanel = BottomPanelMode.NONE;
     private boolean mImeVisible = false;
     private int mNavBarBottomPx = 0;
     private int mLastImeNetHeightPx = 0;
     private int mBaseDockBottomMarginPx = 0;
+    private int mBaseBottomContainerBottomPadPx = 0;
     private int mCurrentPaperPattern = PaperPatternHelper.PATTERN_PLAIN;
 
     // 原始数据快照（用于会话级回滚 menu_revert）
@@ -316,6 +328,10 @@ public class NoteEditor extends Activity {
     private boolean mHasLoadedFromCursor = false;
     private long mLastModifiedTime = 0;
     private SimpleDateFormat mMetaDateFormat;
+    private String mMetaFormatString;
+    private int mLastMetaCharCount = -1;
+    private long mLastMetaMinuteBucket = -1L;
+    private String mLastMetaDateStr = null;
 
     /**
      * 自定义支持多底纹（无纹 / 极细横线 / 克制点阵）的多行正文输入框。
@@ -340,8 +356,15 @@ public class NoteEditor extends Activity {
         private final Rect mRect;
         private final Paint mPaint;
         private final Paint mDotPaint;
+        private final Paint mDotShaderPaint;
+        private final Matrix mDotShaderMatrix;
         private final int mDotSpacingPx;
         private final float mDotRadiusPx;
+        private int mDotColor;
+        private Bitmap mDotTileBitmap;
+        private BitmapShader mDotShader;
+        private int mCachedDotTileColor = 0;
+        private int mCachedDotTileSpacing = 0;
         private int mPaperPattern = PaperPatternHelper.PATTERN_PLAIN;
         private OnSelectionChangedListener mSelectionChangedListener;
 
@@ -358,14 +381,19 @@ public class NoteEditor extends Activity {
                     ? context.getResources().getDisplayMetrics().density
                     : 1f;
 
+            int initialPatternColor = PaperPatternHelper.resolvePatternColor(COLOR_PAPER_WHITE);
             mPaint = new Paint();
             mPaint.setStyle(Paint.Style.STROKE);
             mPaint.setStrokeWidth(Math.max(1f, density * 0.75f));
-            mPaint.setColor(PaperPatternHelper.resolvePatternColor(COLOR_PAPER_WHITE));
+            mPaint.setColor(initialPatternColor);
 
+            mDotColor = initialPatternColor;
             mDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
             mDotPaint.setStyle(Paint.Style.FILL);
-            mDotPaint.setColor(PaperPatternHelper.resolvePatternColor(COLOR_PAPER_WHITE));
+            mDotPaint.setColor(initialPatternColor);
+
+            mDotShaderPaint = new Paint();
+            mDotShaderMatrix = new Matrix();
 
             mDotSpacingPx = Math.max(16, UiInsetsHelper.dpToPx(context, 22f));
             mDotRadiusPx = Math.max(1f, density * 1.0f);
@@ -401,10 +429,57 @@ public class NoteEditor extends Activity {
         public void setPaperBackgroundColor(int bgColor) {
             int patternColor = PaperPatternHelper.resolvePatternColor(bgColor);
             mPaint.setColor(patternColor);
+            mDotColor = patternColor;
             mDotPaint.setColor(patternColor);
             if (mPaperPattern != PaperPatternHelper.PATTERN_PLAIN) {
                 invalidate();
             }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            releaseDotTileCache();
+        }
+
+        /**
+         * 释放点阵平铺瓦片位图缓存，避免窗口分离后残留位图内存。
+         */
+        private void releaseDotTileCache() {
+            mDotShaderPaint.setShader(null);
+            mDotShader = null;
+            mCachedDotTileColor = 0;
+            mCachedDotTileSpacing = 0;
+            if (mDotTileBitmap != null) {
+                if (!mDotTileBitmap.isRecycled()) {
+                    mDotTileBitmap.recycle();
+                }
+                mDotTileBitmap = null;
+            }
+        }
+
+        /**
+         * 懒加载并缓存单格（{@code mDotSpacingPx x mDotSpacingPx}）点阵平铺 {@link BitmapShader}，
+         * 仅在点阵颜色或间距变化时重建，消除每帧数百次抗锯齿 {@code drawCircle} 调用。
+         */
+        private void ensureDotShader() {
+            if (mDotShader != null && mDotTileBitmap != null && !mDotTileBitmap.isRecycled()
+                    && mCachedDotTileColor == mDotColor
+                    && mCachedDotTileSpacing == mDotSpacingPx) {
+                return;
+            }
+            releaseDotTileCache();
+            int size = Math.max(16, mDotSpacingPx);
+            Bitmap tile = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas tileCanvas = new Canvas(tile);
+            mDotPaint.setColor(mDotColor);
+            float center = size * 0.5f;
+            tileCanvas.drawCircle(center, center, mDotRadiusPx, mDotPaint);
+            mDotTileBitmap = tile;
+            mDotShader = new BitmapShader(tile, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+            mDotShaderPaint.setShader(mDotShader);
+            mCachedDotTileColor = mDotColor;
+            mCachedDotTileSpacing = size;
         }
 
         /**
@@ -467,18 +542,13 @@ public class NoteEditor extends Activity {
             if (right <= left || bottom <= top) {
                 return;
             }
-            int spacing = mDotSpacingPx;
-            int startY = getPaddingTop() + spacing / 2;
-            if (startY < top) {
-                int steps = (top - startY) / spacing;
-                startY += steps * spacing;
+            ensureDotShader();
+            if (mDotShader == null) {
+                return;
             }
-            int startX = left + spacing / 2;
-            for (int y = startY; y < bottom; y += spacing) {
-                for (int x = startX; x < right; x += spacing) {
-                    canvas.drawCircle(x, y, mDotRadiusPx, mDotPaint);
-                }
-            }
+            mDotShaderMatrix.setTranslate(left, getPaddingTop());
+            mDotShader.setLocalMatrix(mDotShaderMatrix);
+            canvas.drawRect(left, top, right, bottom, mDotShaderPaint);
         }
     }
 
@@ -638,17 +708,12 @@ public class NoteEditor extends Activity {
         mBtnPatternDots = (TextView) findViewById(R.id.btn_pattern_dots);
 
         // 精细化格式面板第 2 行文字视觉与第 3 行居中细线图标（保留 TextView 兼容与 StateListDrawable 契约）
+        // 高亮按钮“A”使用纯文本配合 StateListDrawable 选中态暖黄底+暖描边，不再写死永久黄色底块
         if (mBtnFormatStrike != null) {
             mBtnFormatStrike.setPaintFlags(mBtnFormatStrike.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
         }
         if (mBtnFormatUnderline != null) {
             mBtnFormatUnderline.setPaintFlags(mBtnFormatUnderline.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
-        }
-        if (mBtnFormatHighlight != null) {
-            SpannableString hlLabel = new SpannableString(getString(R.string.format_highlight));
-            hlLabel.setSpan(new BackgroundColorSpan(0x99FFE082), 0, hlLabel.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            mBtnFormatHighlight.setText(hlLabel);
         }
         setCenteredIconOnTextView(mBtnFormatBullet, R.drawable.editor_ic_bullet_list);
         setCenteredIconOnTextView(mBtnFormatNumber, R.drawable.editor_ic_number_list);
@@ -658,8 +723,10 @@ public class NoteEditor extends Activity {
         setCenteredIconOnTextView(mBtnTodoToggle, R.drawable.editor_ic_todo_circle);
 
         mBaseDockBottomMarginPx = getResources().getDimensionPixelSize(R.dimen.editor_dock_bottom_margin);
+        mBaseBottomContainerBottomPadPx = (mBottomContainer != null) ? mBottomContainer.getPaddingBottom() : 0;
         mMetaDateFormat = new SimpleDateFormat(
                 getString(R.string.date_time_format), Locale.getDefault());
+        mMetaFormatString = getString(R.string.note_meta_format);
     }
 
     /**
@@ -731,6 +798,7 @@ public class NoteEditor extends Activity {
                         }
                         if (!wasImeVisible && imeVisible && mActivePanel != BottomPanelMode.NONE) {
                             mActivePanel = BottomPanelMode.NONE;
+                            updateEditorSoftInputPolicy();
                         }
                         if (wasImeVisible && !imeVisible) {
                             dismissParagraphPopup();
@@ -1055,13 +1123,13 @@ public class NoteEditor extends Activity {
                                     && !mUndoManager.isReplaying()) {
                                 if (selStart == selEnd && selStart == mExpectedCursorAfterEdit) {
                                     // 在输入法延迟回调 endBatchEdit() 时保留待输入/禁用样式集合
-                                    syncFormatButtonStates();
+                                    syncFormatButtonStates(false);
                                 } else {
                                     mExpectedCursorAfterEdit = -1;
                                     mPendingTypingStyles.clear();
                                     mDisabledTypingStyles.clear();
                                     dismissParagraphPopup();
-                                    syncFormatButtonStates();
+                                    syncFormatButtonStates(false);
                                 }
                             }
                         }
@@ -1077,11 +1145,16 @@ public class NoteEditor extends Activity {
             }
         });
 
-        // 点击正文时：收起光标菜单与二级面板并切回输入态，同时支持点选行首 ☐/☑ 复选框
+        // 点击正文时：格式面板展开态保持面板常驻以实时跟随光标；外观/添加面板则收起并恢复键盘输入
         mText.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 dismissParagraphPopup();
+                if (mActivePanel == BottomPanelMode.FORMAT) {
+                    handleEditorBodyTapForTodo();
+                    syncFormatButtonStates(true);
+                    return;
+                }
                 if (mActivePanel != BottomPanelMode.NONE) {
                     closeSecondaryPanel(true);
                 }
@@ -1089,7 +1162,24 @@ public class NoteEditor extends Activity {
             }
         });
 
+        mText.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus || mActivePanel == BottomPanelMode.FORMAT) {
+                    syncFormatButtonStates(true);
+                }
+            }
+        });
+
         if (mTitleText != null) {
+            mTitleText.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                @Override
+                public void onFocusChange(View v, boolean hasFocus) {
+                    if (hasFocus || mActivePanel == BottomPanelMode.FORMAT) {
+                        syncFormatButtonStates(true);
+                    }
+                }
+            });
             mTitleText.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -1114,7 +1204,7 @@ public class NoteEditor extends Activity {
                         return;
                     }
                     if (!EditorUndoManager.hasComposingSpan(s)) {
-                        mUndoManager.scheduleTypingCommit(captureEditorSnapshot());
+                        mUndoManager.scheduleTypingCommit(mSnapshotProvider);
                     }
                 }
             });
@@ -1222,19 +1312,32 @@ public class NoteEditor extends Activity {
                         }
                     }
                     mPreservedReplaceStyles.clear();
-                    applyTodoCompletedSpans(s);
+                    int safeLen = s.length();
+                    int todoRangeStart;
+                    int todoRangeEnd;
+                    if (isNewline) {
+                        todoRangeStart = Math.max(0, Math.min(mInsertedStart - 1, safeLen));
+                        int selEndPos = (mText != null) ? Math.max(0, mText.getSelectionEnd()) : mInsertedStart;
+                        todoRangeEnd = Math.max(todoRangeStart,
+                                Math.min(Math.max(mInsertedStart + 1, selEndPos), safeLen));
+                    } else {
+                        todoRangeStart = Math.max(0, Math.min(mInsertedStart, safeLen));
+                        todoRangeEnd = Math.max(todoRangeStart,
+                                Math.min(mInsertedStart + mInsertedCount, safeLen));
+                    }
+                    TodoHelper.applyTodoCompletedSpans(s, todoRangeStart, todoRangeEnd);
                 } finally {
                     mIsHandlingTodoTextChange = false;
                     mIsTextChanging = false;
                 }
                 recordExpectedCursorAfterEdit();
-                syncFormatButtonStates();
+                syncFormatButtonStates(isNewline);
 
                 if (mHasLoadedFromCursor && !mUndoManager.isReplaying()) {
                     if (isNewline) {
                         mUndoManager.commitImmediate(captureEditorSnapshot());
                     } else if (!EditorUndoManager.hasComposingSpan(s)) {
-                        mUndoManager.scheduleTypingCommit(captureEditorSnapshot());
+                        mUndoManager.scheduleTypingCommit(mSnapshotProvider);
                     }
                 }
             }
@@ -1437,6 +1540,7 @@ public class NoteEditor extends Activity {
         }
 
         mActivePanel = mode;
+        updateEditorSoftInputPolicy();
 
         if (mSecondaryPanelContainer != null) {
             ViewGroup.LayoutParams lp = mSecondaryPanelContainer.getLayoutParams();
@@ -1446,15 +1550,9 @@ public class NoteEditor extends Activity {
             }
         }
 
-        if (mPanelFormat != null) {
-            mPanelFormat.setVisibility(mode == BottomPanelMode.FORMAT ? View.VISIBLE : View.GONE);
-        }
-        if (mPanelAppearance != null) {
-            mPanelAppearance.setVisibility(mode == BottomPanelMode.APPEARANCE ? View.VISIBLE : View.GONE);
-        }
-        if (mPanelInsert != null) {
-            mPanelInsert.setVisibility(mode == BottomPanelMode.INSERT ? View.VISIBLE : View.GONE);
-        }
+        setVisibilityIfChanged(mPanelFormat, mode == BottomPanelMode.FORMAT ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mPanelAppearance, mode == BottomPanelMode.APPEARANCE ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mPanelInsert, mode == BottomPanelMode.INSERT ? View.VISIBLE : View.GONE);
         if (mPanelTitleText != null) {
             if (mode == BottomPanelMode.FORMAT) {
                 mPanelTitleText.setText(R.string.editor_panel_title_format);
@@ -1469,7 +1567,7 @@ public class NoteEditor extends Activity {
         updateBottomContainerPadding();
         updateBottomChromeVisibility();
         refreshAppearancePanelState();
-        syncFormatButtonStates();
+        syncFormatButtonStates(true);
         hideSoftInput();
     }
 
@@ -1481,14 +1579,42 @@ public class NoteEditor extends Activity {
     public void closeSecondaryPanel(boolean showKeyboard) {
         dismissParagraphPopup();
         if (mActivePanel == BottomPanelMode.NONE && !showKeyboard) {
+            updateEditorSoftInputPolicy();
             return;
         }
         mActivePanel = BottomPanelMode.NONE;
+        updateEditorSoftInputPolicy();
         updateBottomContainerPadding();
         updateBottomChromeVisibility();
         if (showKeyboard && mCurrentStatus != NotePad.Notes.STATUS_TRASHED && mText != null) {
             mText.requestFocus();
             showSoftInput(mText);
+        }
+    }
+
+    /**
+     * 集中管理正文输入框的聚焦弹键盘策略：
+     * 仅在非只读态且底部格式面板展开时关闭自动弹起软键盘，允许点选正文或拖选文字时面板保持打开并实时同步格式；
+     * 其他任何模式及退出路径（关闭按钮、返回键、切换面板、页面暂停等）均严格恢复为 {@code true}。
+     */
+    private void updateEditorSoftInputPolicy() {
+        if (mText == null) {
+            return;
+        }
+        boolean suppressImeForFormatPanel = (mActivePanel == BottomPanelMode.FORMAT)
+                && (mCurrentStatus != NotePad.Notes.STATUS_TRASHED);
+        mText.setShowSoftInputOnFocus(!suppressImeForFormatPanel);
+    }
+
+    /**
+     * 仅在目标视图可见性发生变化时调用 {@link View#setVisibility(int)}，减少 IME 帧间重复布局与重绘。
+     *
+     * @param view       目标视图
+     * @param visibility 目标可见性常量
+     */
+    private static void setVisibilityIfChanged(View view, int visibility) {
+        if (view != null && view.getVisibility() != visibility) {
+            view.setVisibility(visibility);
         }
     }
 
@@ -1502,11 +1628,11 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * 协调底部容器的底部安全区内边距：
+     * 协调底部容器的底部安全区内边距（底部内边距唯一责任源，避免与 {@link UiInsetsHelper} 双重写入）：
      * <ul>
-     *   <li>态 3（二级面板）：仅保留 {@code mNavBarBottomPx}，绝不叠加键盘高度；</li>
-     *   <li>态 2（输入态）：保留 {@code mNavBarBottomPx + mLastImeNetHeightPx}；</li>
-     *   <li>态 1（空闲态）：内边距清零并隐藏容器。</li>
+     *   <li>态 3（二级面板）：仅保留基准值与 {@code mNavBarBottomPx}，绝不叠加键盘高度；</li>
+     *   <li>态 2（输入态）：保留基准值与 {@code mNavBarBottomPx + mLastImeNetHeightPx}；</li>
+     *   <li>态 1（空闲态）：恢复基准值并隐藏容器。</li>
      * </ul>
      */
     private void updateBottomContainerPadding() {
@@ -1515,11 +1641,11 @@ public class NoteEditor extends Activity {
         }
         int bottomPad;
         if (mActivePanel != BottomPanelMode.NONE) {
-            bottomPad = mNavBarBottomPx;
+            bottomPad = mBaseBottomContainerBottomPadPx + mNavBarBottomPx;
         } else if (mImeVisible) {
-            bottomPad = mNavBarBottomPx + mLastImeNetHeightPx;
+            bottomPad = mBaseBottomContainerBottomPadPx + mNavBarBottomPx + mLastImeNetHeightPx;
         } else {
-            bottomPad = 0;
+            bottomPad = mBaseBottomContainerBottomPadPx;
         }
         if (mBottomContainer.getPaddingBottom() != bottomPad) {
             mBottomContainer.setPadding(
@@ -1559,21 +1685,11 @@ public class NoteEditor extends Activity {
     private void updateBottomChromeVisibility() {
         boolean isTrashed = (mCurrentStatus == NotePad.Notes.STATUS_TRASHED);
         if (isTrashed) {
-            if (mBottomContainer != null) {
-                mBottomContainer.setVisibility(View.GONE);
-            }
-            if (mEditorQuickBar != null) {
-                mEditorQuickBar.setVisibility(View.GONE);
-            }
-            if (mEditorQuickDivider != null) {
-                mEditorQuickDivider.setVisibility(View.GONE);
-            }
-            if (mSecondaryPanelContainer != null) {
-                mSecondaryPanelContainer.setVisibility(View.GONE);
-            }
-            if (mFloatingDock != null) {
-                mFloatingDock.setVisibility(View.GONE);
-            }
+            setVisibilityIfChanged(mBottomContainer, View.GONE);
+            setVisibilityIfChanged(mEditorQuickBar, View.GONE);
+            setVisibilityIfChanged(mEditorQuickDivider, View.GONE);
+            setVisibilityIfChanged(mSecondaryPanelContainer, View.GONE);
+            setVisibilityIfChanged(mFloatingDock, View.GONE);
             updateTopBarModeVisibility(true, false);
             return;
         }
@@ -1582,29 +1698,19 @@ public class NoteEditor extends Activity {
         boolean showQuickBar = mImeVisible && !panelOpen;
         boolean showFloatingDock = !mImeVisible && !panelOpen;
 
-        if (mBottomContainer != null) {
-            mBottomContainer.setVisibility((showQuickBar || panelOpen) ? View.VISIBLE : View.GONE);
-        }
-        if (mEditorQuickBar != null) {
-            mEditorQuickBar.setVisibility(showQuickBar ? View.VISIBLE : View.GONE);
-        }
-        if (mEditorQuickDivider != null) {
-            mEditorQuickDivider.setVisibility(showQuickBar ? View.VISIBLE : View.GONE);
-        }
-        if (mSecondaryPanelContainer != null) {
-            mSecondaryPanelContainer.setVisibility(panelOpen ? View.VISIBLE : View.GONE);
-        }
-        if (mFloatingDock != null) {
-            mFloatingDock.setVisibility(showFloatingDock ? View.VISIBLE : View.GONE);
-        }
+        setVisibilityIfChanged(mBottomContainer, (showQuickBar || panelOpen) ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mEditorQuickBar, showQuickBar ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mEditorQuickDivider, showQuickBar ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mSecondaryPanelContainer, panelOpen ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mFloatingDock, showFloatingDock ? View.VISIBLE : View.GONE);
 
-        if (mBtnBarFormat != null) {
+        if (mBtnBarFormat != null && mBtnBarFormat.isSelected()) {
             mBtnBarFormat.setSelected(false);
         }
-        if (mBtnBarAppearance != null) {
+        if (mBtnBarAppearance != null && mBtnBarAppearance.isSelected()) {
             mBtnBarAppearance.setSelected(false);
         }
-        if (mBtnBarInsert != null) {
+        if (mBtnBarInsert != null && mBtnBarInsert.isSelected()) {
             mBtnBarInsert.setSelected(false);
         }
         updateTopBarModeVisibility(false, showQuickBar || panelOpen);
@@ -1615,24 +1721,12 @@ public class NoteEditor extends Activity {
      * 切换顶栏正常态、编辑聚焦态（显示完成按钮）与回收站只读态（显示恢复/彻底删除）的按钮可见性。
      */
     private void updateTopBarModeVisibility(boolean isTrashed, boolean editingActive) {
-        if (mUndoRedoGroup != null) {
-            mUndoRedoGroup.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
-        }
-        if (mBtnEditorShare != null) {
-            mBtnEditorShare.setVisibility((!isTrashed && !editingActive) ? View.VISIBLE : View.GONE);
-        }
-        if (mBtnEditorDone != null) {
-            mBtnEditorDone.setVisibility((!isTrashed && editingActive) ? View.VISIBLE : View.GONE);
-        }
-        if (mBtnEditorMore != null) {
-            mBtnEditorMore.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
-        }
-        if (mBtnEditorRestore != null) {
-            mBtnEditorRestore.setVisibility(isTrashed ? View.VISIBLE : View.GONE);
-        }
-        if (mBtnEditorDeletePermanent != null) {
-            mBtnEditorDeletePermanent.setVisibility(isTrashed ? View.VISIBLE : View.GONE);
-        }
+        setVisibilityIfChanged(mUndoRedoGroup, isTrashed ? View.GONE : View.VISIBLE);
+        setVisibilityIfChanged(mBtnEditorShare, (!isTrashed && !editingActive) ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mBtnEditorDone, (!isTrashed && editingActive) ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mBtnEditorMore, isTrashed ? View.GONE : View.VISIBLE);
+        setVisibilityIfChanged(mBtnEditorRestore, isTrashed ? View.VISIBLE : View.GONE);
+        setVisibilityIfChanged(mBtnEditorDeletePermanent, isTrashed ? View.VISIBLE : View.GONE);
     }
 
     /**
@@ -2223,6 +2317,7 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
+        ensureBodyFocusedForFormatting();
         commitUndoCheckpoint();
         mIsHandlingTodoTextChange = true;
         try {
@@ -2232,7 +2327,7 @@ public class NoteEditor extends Activity {
         }
         recordExpectedCursorAfterEdit();
         updateMetaBar();
-        syncFormatButtonStates();
+        syncFormatButtonStates(true);
         commitUndoCheckpoint();
     }
 
@@ -2309,10 +2404,20 @@ public class NoteEditor extends Activity {
      *
      * @param type 样式类型常量（如 {@link RichTextSpanHelper#TYPE_BOLD}）
      */
+    /**
+     * 当焦点停留在标题输入框而用户点击正文格式/列表动作时，自动将焦点切回正文输入框以应用格式。
+     */
+    private void ensureBodyFocusedForFormatting() {
+        if (mText != null && mTitleText != null && mTitleText.hasFocus()) {
+            mText.requestFocus();
+        }
+    }
+
     public void toggleRichStyle(String type) {
         if (mText == null || mText.getText() == null || type == null) {
             return;
         }
+        ensureBodyFocusedForFormatting();
         Editable editable = mText.getText();
         int selStart = Math.max(0, mText.getSelectionStart());
         int selEnd = Math.max(0, mText.getSelectionEnd());
@@ -2376,7 +2481,7 @@ public class NoteEditor extends Activity {
             RichTextSpanHelper.toggleInlineStyle(editable, start, end, type);
         }
         mText.invalidate();
-        syncFormatButtonStates();
+        syncFormatButtonStates(true);
         commitUndoCheckpoint();
     }
 
@@ -2390,6 +2495,7 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
+        ensureBodyFocusedForFormatting();
         if (alignType == null || alignType.length() == 0) {
             commitUndoCheckpoint();
             Editable editable = mText.getText();
@@ -2399,7 +2505,7 @@ public class NoteEditor extends Activity {
             mPendingTypingStyles.remove(RichTextSpanHelper.TYPE_ALIGN_RIGHT);
             RichTextSpanHelper.clearAlignmentOnLines(editable, selStart, selEnd);
             mText.invalidate();
-            syncFormatButtonStates();
+            syncFormatButtonStates(true);
             commitUndoCheckpoint();
         } else {
             toggleRichStyle(alignType);
@@ -2413,6 +2519,7 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
+        ensureBodyFocusedForFormatting();
         commitUndoCheckpoint();
         Editable editable = mText.getText();
         int selStart = Math.max(0, mText.getSelectionStart());
@@ -2423,7 +2530,7 @@ public class NoteEditor extends Activity {
         mPendingTypingStyles.remove(RichTextSpanHelper.TYPE_QUOTE);
         RichTextSpanHelper.clearHeadingOnLines(editable, selStart, selEnd);
         mText.invalidate();
-        syncFormatButtonStates();
+        syncFormatButtonStates(true);
         commitUndoCheckpoint();
     }
 
@@ -2434,6 +2541,7 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
+        ensureBodyFocusedForFormatting();
         commitUndoCheckpoint();
         Editable editable = mText.getText();
         int selStart = Math.max(0, mText.getSelectionStart());
@@ -2450,7 +2558,7 @@ public class NoteEditor extends Activity {
             mDisabledTypingStyles.clear();
         }
         mText.invalidate();
-        syncFormatButtonStates();
+        syncFormatButtonStates(true);
         commitUndoCheckpoint();
     }
 
@@ -2491,14 +2599,48 @@ public class NoteEditor extends Activity {
      * 同步格式面板、贴键盘通栏与悬浮胶囊中全部格式/对齐/列表/待办按钮的选中状态。
      */
     private void syncFormatButtonStates() {
+        syncFormatButtonStates(true);
+    }
+
+    /**
+     * 同步格式按钮选中态，并针对热路径做按需裁剪：
+     * <ul>
+     *   <li>若标题框 {@link #mTitleText} 持有焦点，立即将全部正文格式/列表/对齐按钮复位为未选中；</li>
+     *   <li>当格式面板未展开且非显式格式动作（{@code forceHiddenFormatPanel == false}）时，
+     *       跳过 11 个隐藏富文本按钮的 {@code getSpans} 扫描，仅做 O(单行) 的列表/待办与可见快捷条同步；</li>
+     *   <li>展开格式面板时或在格式面板打开期间移动光标，全量同步所有格式/段落/列表/对齐按钮。</li>
+     * </ul>
+     *
+     * @param forceHiddenFormatPanel 为 {@code true} 时即使格式面板未展开也强制刷新全部按钮
+     */
+    private void syncFormatButtonStates(boolean forceHiddenFormatPanel) {
         if (mText == null || mText.getText() == null) {
             return;
         }
+        if (mTitleText != null && mTitleText.hasFocus()) {
+            resetAllFormatButtonSelections();
+            return;
+        }
+
         Editable editable = mText.getText();
         int selStart = Math.max(0, mText.getSelectionStart());
         int selEnd = Math.max(0, mText.getSelectionEnd());
         int start = Math.min(selStart, selEnd);
         int end = Math.max(selStart, selEnd);
+
+        boolean formatPanelOpen = (mActivePanel == BottomPanelMode.FORMAT);
+        if (!formatPanelOpen && !forceHiddenFormatPanel) {
+            // 格式面板隐藏时的热路径：仅同步可见的一级条/悬浮胶囊与轻量 O(1行) 列表前缀状态
+            if (mImeVisible && mBtnBarParagraph != null) {
+                boolean anyBlock = isStyleActiveForButton(editable, start, end, RichTextSpanHelper.TYPE_HEADING)
+                        || isStyleActiveForButton(editable, start, end, RichTextSpanHelper.TYPE_SUBHEADING)
+                        || isStyleActiveForButton(editable, start, end, RichTextSpanHelper.TYPE_SMALL_HEADING)
+                        || isStyleActiveForButton(editable, start, end, RichTextSpanHelper.TYPE_QUOTE);
+                setSelectedIfChanged(mBtnBarParagraph, anyBlock);
+            }
+            syncListAndTodoButtonStates(editable, start, end);
+            return;
+        }
 
         syncSingleFormatButton(mBtnFormatHeading, editable, start, end, RichTextSpanHelper.TYPE_HEADING);
         syncSingleFormatButton(mBtnFormatSubheading, editable, start, end, RichTextSpanHelper.TYPE_SUBHEADING);
@@ -2516,37 +2658,73 @@ public class NoteEditor extends Activity {
         boolean h2Active = (mBtnFormatSubheading != null && mBtnFormatSubheading.isSelected());
         boolean h3Active = (mBtnFormatH3 != null && mBtnFormatH3.isSelected());
         boolean qtActive = (mBtnFormatQuote != null && mBtnFormatQuote.isSelected());
-        if (mBtnFormatBody != null) {
-            mBtnFormatBody.setSelected(!h1Active && !h2Active && !h3Active && !qtActive);
-        }
-        if (mBtnBarParagraph != null) {
-            mBtnBarParagraph.setSelected(h1Active || h2Active || h3Active || qtActive);
-        }
+        setSelectedIfChanged(mBtnFormatBody, !h1Active && !h2Active && !h3Active && !qtActive);
+        setSelectedIfChanged(mBtnBarParagraph, h1Active || h2Active || h3Active || qtActive);
 
         boolean alignCenter = (mBtnAlignCenter != null && mBtnAlignCenter.isSelected());
         boolean alignRight = (mBtnAlignRight != null && mBtnAlignRight.isSelected());
-        if (mBtnAlignLeft != null) {
-            mBtnAlignLeft.setSelected(!alignCenter && !alignRight);
-        }
+        setSelectedIfChanged(mBtnAlignLeft, !alignCenter && !alignRight);
 
-        boolean isBullet = TodoHelper.isLineBullet(editable, start);
-        boolean isNumbered = TodoHelper.isLineNumbered(editable, start);
-        boolean isTodo = TodoHelper.isLineTodo(editable, start);
+        syncListAndTodoButtonStates(editable, start, end);
+    }
 
-        if (mBtnFormatBullet != null) {
-            mBtnFormatBullet.setSelected(isBullet);
+    /**
+     * 同步列表与待办按钮（支持跨多行选区检测所有非空行是否均为同一列表类型）。
+     */
+    private void syncListAndTodoButtonStates(Editable editable, int start, int end) {
+        boolean isBullet = TodoHelper.isLineBullet(editable, start, end);
+        boolean isNumbered = TodoHelper.isLineNumbered(editable, start, end);
+        boolean isTodo = TodoHelper.isLineTodo(editable, start, end);
+
+        setSelectedIfChanged(mBtnFormatBullet, isBullet);
+        setSelectedIfChanged(mBtnFormatNumber, isNumbered);
+        setSelectedIfChanged(mBtnTodoToggle, isTodo);
+        setSelectedIfChanged(mBtnBarTodo, isTodo);
+        setSelectedIfChanged(mBtnDockTodo, isTodo);
+    }
+
+    /**
+     * 将全部格式、段落、列表、对齐与待办按钮统一复位为未选中态（标题输入框聚焦时隔离正文选区状态）。
+     */
+    private void resetAllFormatButtonSelections() {
+        setSelectedIfChanged(mBtnFormatHeading, false);
+        setSelectedIfChanged(mBtnFormatSubheading, false);
+        setSelectedIfChanged(mBtnFormatH3, false);
+        setSelectedIfChanged(mBtnFormatBody, false);
+        setSelectedIfChanged(mBtnFormatQuote, false);
+        setSelectedIfChanged(mBtnFormatBold, false);
+        setSelectedIfChanged(mBtnFormatItalic, false);
+        setSelectedIfChanged(mBtnFormatUnderline, false);
+        setSelectedIfChanged(mBtnFormatStrike, false);
+        setSelectedIfChanged(mBtnFormatHighlight, false);
+        setSelectedIfChanged(mBtnFormatBullet, false);
+        setSelectedIfChanged(mBtnFormatNumber, false);
+        setSelectedIfChanged(mBtnAlignLeft, false);
+        setSelectedIfChanged(mBtnAlignCenter, false);
+        setSelectedIfChanged(mBtnAlignRight, false);
+        setSelectedIfChanged(mBtnTodoToggle, false);
+        setSelectedIfChanged(mBtnBarParagraph, false);
+        setSelectedIfChanged(mBtnBarTodo, false);
+        setSelectedIfChanged(mBtnDockTodo, false);
+    }
+
+    /**
+     * 判断指定样式类型在当前选区或折叠光标处是否处于激活态。
+     */
+    private boolean isStyleActiveForButton(Editable editable, int start, int end, String type) {
+        if (start == end && mDisabledTypingStyles.contains(type)) {
+            return false;
         }
-        if (mBtnFormatNumber != null) {
-            mBtnFormatNumber.setSelected(isNumbered);
-        }
-        if (mBtnTodoToggle != null) {
-            mBtnTodoToggle.setSelected(isTodo);
-        }
-        if (mBtnBarTodo != null) {
-            mBtnBarTodo.setSelected(isTodo);
-        }
-        if (mBtnDockTodo != null) {
-            mBtnDockTodo.setSelected(isTodo);
+        return mPendingTypingStyles.contains(type)
+                || RichTextSpanHelper.isStyleActive(editable, start, end, type);
+    }
+
+    /**
+     * 仅在目标视图选中状态发生变化时调用 {@link View#setSelected(boolean)}。
+     */
+    private static void setSelectedIfChanged(View view, boolean selected) {
+        if (view != null && view.isSelected() != selected) {
+            view.setSelected(selected);
         }
     }
 
@@ -2558,14 +2736,8 @@ public class NoteEditor extends Activity {
         if (btn == null) {
             return;
         }
-        boolean active;
-        if (start == end && mDisabledTypingStyles.contains(type)) {
-            active = false;
-        } else {
-            active = mPendingTypingStyles.contains(type)
-                    || RichTextSpanHelper.isStyleActive(editable, start, end, type);
-        }
-        btn.setSelected(active);
+        boolean active = isStyleActiveForButton(editable, start, end, type);
+        setSelectedIfChanged(btn, active);
     }
 
     /**
@@ -2575,6 +2747,7 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
+        ensureBodyFocusedForFormatting();
         commitUndoCheckpoint();
         mIsHandlingTodoTextChange = true;
         try {
@@ -2584,7 +2757,7 @@ public class NoteEditor extends Activity {
         }
         recordExpectedCursorAfterEdit();
         updateMetaBar();
-        syncFormatButtonStates();
+        syncFormatButtonStates(true);
         commitUndoCheckpoint();
     }
 
@@ -2595,6 +2768,7 @@ public class NoteEditor extends Activity {
         if (mText == null || mText.getText() == null) {
             return;
         }
+        ensureBodyFocusedForFormatting();
         commitUndoCheckpoint();
         mIsHandlingTodoTextChange = true;
         try {
@@ -2604,7 +2778,7 @@ public class NoteEditor extends Activity {
         }
         recordExpectedCursorAfterEdit();
         updateMetaBar();
-        syncFormatButtonStates();
+        syncFormatButtonStates(true);
         commitUndoCheckpoint();
     }
 
@@ -2672,16 +2846,26 @@ public class NoteEditor extends Activity {
     }
 
     /**
-     * 刷新编辑器元数据栏中的最后修改时间与当前字数统计。
+     * 刷新编辑器元数据栏中的最后修改时间与当前字数统计（缓存分钟桶与字数，无变化时跳过 {@code setText}）。
      */
     private void updateMetaBar() {
         if (mMetaText == null) {
             return;
         }
         long time = (mLastModifiedTime > 0) ? mLastModifiedTime : System.currentTimeMillis();
-        String dateStr = mMetaDateFormat.format(new Date(time));
+        long minuteBucket = time / 60000L;
         int charCount = (mText != null && mText.getText() != null) ? mText.getText().length() : 0;
-        mMetaText.setText(String.format(getString(R.string.note_meta_format), dateStr, charCount));
+        if (charCount == mLastMetaCharCount && minuteBucket == mLastMetaMinuteBucket
+                && mLastMetaDateStr != null) {
+            return;
+        }
+        if (minuteBucket != mLastMetaMinuteBucket || mLastMetaDateStr == null) {
+            mLastMetaMinuteBucket = minuteBucket;
+            mLastMetaDateStr = mMetaDateFormat.format(new Date(time));
+        }
+        mLastMetaCharCount = charCount;
+        String format = (mMetaFormatString != null) ? mMetaFormatString : getString(R.string.note_meta_format);
+        mMetaText.setText(String.format(format, mLastMetaDateStr, charCount));
     }
 
     /**
@@ -2766,9 +2950,8 @@ public class NoteEditor extends Activity {
         int pVertical = UiInsetsHelper.dpToPx(this, 12f);
         dialogView.setPadding(pHorizontal, pVertical, pHorizontal, pVertical);
 
-        final EditText input = new EditText(this);
-        input.setHint(R.string.dialog_tags_hint);
-        input.setSingleLine(true);
+        final EditText input = PaperDialogHelper.createPaperEditText(
+                this, getString(R.string.dialog_tags_hint), null);
         dialogView.addView(input);
 
         final List<CheckBox> checkBoxes = new ArrayList<CheckBox>();
@@ -2776,7 +2959,7 @@ public class NoteEditor extends Activity {
             TextView label = new TextView(this);
             label.setText(R.string.dialog_tags_existing);
             label.setTextSize(12);
-            label.setTextColor(0xFF64748B);
+            label.setTextColor(0xFF666B75);
             LinearLayout.LayoutParams lpLabel = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lpLabel.topMargin = UiInsetsHelper.dpToPx(this, 12f);
@@ -2807,7 +2990,7 @@ public class NoteEditor extends Activity {
             dialogView.addView(scroll, lpScroll);
         }
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.dialog_tags_title)
                 .setView(dialogView)
                 .setPositiveButton(R.string.button_ok, new DialogInterface.OnClickListener() {
@@ -2843,7 +3026,9 @@ public class NoteEditor extends Activity {
                     }
                 })
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
+                .create();
+        dialog.show();
+        PaperDialogHelper.applyPaperStyle(dialog, this, false);
     }
 
     /**
@@ -3082,6 +3267,7 @@ public class NoteEditor extends Activity {
             mActivePanel = BottomPanelMode.NONE;
             dismissParagraphPopup();
         }
+        updateEditorSoftInputPolicy();
         if (mMetaDivider != null) {
             mMetaDivider.setVisibility(isTrashed ? View.GONE : View.VISIBLE);
         }
@@ -3135,6 +3321,13 @@ public class NoteEditor extends Activity {
     protected void onPause() {
         super.onPause();
         dismissParagraphPopup();
+        // 退出或切换至后台时务必恢复系统默认聚焦弹键盘策略，避免状态泄漏
+        if (mText != null) {
+            mText.setShowSoftInputOnFocus(true);
+        }
+        if (mHasLoadedFromCursor && mCurrentStatus != NotePad.Notes.STATUS_TRASHED) {
+            mUndoManager.flushPendingTypingCommit();
+        }
 
         if (mCursor != null) {
             if (mCurrentStatus == NotePad.Notes.STATUS_TRASHED) {
@@ -3408,7 +3601,7 @@ public class NoteEditor extends Activity {
      */
     private void confirmAndDeleteNote() {
         if (mCurrentStatus == NotePad.Notes.STATUS_TRASHED) {
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle(R.string.dialog_delete_title)
                     .setMessage(R.string.dialog_delete_message)
                     .setPositiveButton(R.string.dialog_delete_confirm, new DialogInterface.OnClickListener() {
@@ -3419,9 +3612,11 @@ public class NoteEditor extends Activity {
                         }
                     })
                     .setNegativeButton(R.string.dialog_delete_cancel, null)
-                    .show();
+                    .create();
+            dialog.show();
+            PaperDialogHelper.applyPaperStyle(dialog, this, true);
         } else {
-            new AlertDialog.Builder(this)
+            AlertDialog dialog = new AlertDialog.Builder(this)
                     .setTitle(R.string.dialog_trash_title)
                     .setMessage(R.string.dialog_trash_message)
                     .setPositiveButton(R.string.dialog_trash_confirm, new DialogInterface.OnClickListener() {
@@ -3442,7 +3637,9 @@ public class NoteEditor extends Activity {
                         }
                     })
                     .setNegativeButton(R.string.dialog_delete_cancel, null)
-                    .show();
+                    .create();
+            dialog.show();
+            PaperDialogHelper.applyPaperStyle(dialog, this, true);
         }
     }
 

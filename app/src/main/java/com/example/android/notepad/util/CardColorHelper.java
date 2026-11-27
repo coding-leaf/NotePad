@@ -21,6 +21,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
@@ -288,8 +289,10 @@ public final class CardColorHelper {
     }
 
     /**
-     * 为笔记卡片容器应用 14dp 圆角纸感底色、细描边（选中态 2dp 主蓝边框）、
+     * 为笔记卡片容器应用 12dp 圆角纸感底色、细描边（选中态 2dp 深墨边框）、
      * API 23+ {@link RippleDrawable} 按压水波纹以及柔和 {@code elevation} 阴影裁剪。
+     * <p>
+     * 通过视图标签缓存已应用的配色与选中态，避免列表滚动重复绑定时反复重建 Drawable 与 Outline。
      *
      * @param cardContainer 卡片根视图容器，为 {@code null} 时安全跳过
      * @param color         笔记纸张色值常量
@@ -299,14 +302,17 @@ public final class CardColorHelper {
         if (cardContainer == null) {
             return;
         }
-        Context context = cardContainer.getContext();
         CardTheme theme = getTheme(color);
+        long stateToken = (((long) theme.colorValue) << 1) | (isSelected ? 1L : 0L);
+        Object existingTag = cardContainer.getTag(R.id.card_container);
+        Drawable existingBg = cardContainer.getBackground();
+        if (existingTag instanceof Long
+                && ((Long) existingTag).longValue() == stateToken
+                && existingBg instanceof RippleDrawable) {
+            return;
+        }
 
-        GradientDrawable contentDrawable = new GradientDrawable();
-        contentDrawable.setShape(GradientDrawable.RECTANGLE);
-        contentDrawable.setCornerRadius(UiInsetsHelper.dpToPx(context, CARD_CORNER_RADIUS_DP));
-        contentDrawable.setColor(theme.fillColor);
-
+        Context context = cardContainer.getContext();
         int strokeColor;
         int strokeWidth;
         int rippleColor;
@@ -319,6 +325,30 @@ public final class CardColorHelper {
             strokeWidth = Math.max(1, UiInsetsHelper.dpToPx(context, 1f));
             rippleColor = buildLowAlphaRippleColor(theme.accentColor);
         }
+
+        float targetElevation = UiInsetsHelper.dpToPx(context, isSelected ? 3f : 1.5f);
+
+        // 仅当由本方法创建过 RippleDrawable 时原地更新底层 GradientDrawable，避免重复分配与重设轮廓
+        if (existingTag instanceof Long && existingBg instanceof RippleDrawable) {
+            RippleDrawable ripple = (RippleDrawable) existingBg;
+            if (ripple.getNumberOfLayers() > 0 && ripple.getDrawable(0) instanceof GradientDrawable) {
+                GradientDrawable contentDrawable = (GradientDrawable) ripple.getDrawable(0);
+                contentDrawable.setColor(theme.fillColor);
+                contentDrawable.setStroke(strokeWidth, strokeColor);
+                ripple.setColor(ColorStateList.valueOf(rippleColor));
+                boolean wasSelected = ((((Long) existingTag).longValue() & 1L) != 0L);
+                if (wasSelected != isSelected) {
+                    cardContainer.setElevation(targetElevation);
+                }
+                cardContainer.setTag(R.id.card_container, Long.valueOf(stateToken));
+                return;
+            }
+        }
+
+        GradientDrawable contentDrawable = new GradientDrawable();
+        contentDrawable.setShape(GradientDrawable.RECTANGLE);
+        contentDrawable.setCornerRadius(UiInsetsHelper.dpToPx(context, CARD_CORNER_RADIUS_DP));
+        contentDrawable.setColor(theme.fillColor);
         contentDrawable.setStroke(strokeWidth, strokeColor);
 
         RippleDrawable rippleDrawable = new RippleDrawable(
@@ -327,9 +357,10 @@ public final class CardColorHelper {
                 null
         );
         cardContainer.setBackground(rippleDrawable);
-        cardContainer.setElevation(UiInsetsHelper.dpToPx(context, isSelected ? 3f : 1.5f));
+        cardContainer.setElevation(targetElevation);
         cardContainer.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         cardContainer.setClipToOutline(true);
+        cardContainer.setTag(R.id.card_container, Long.valueOf(stateToken));
     }
 
     /**
@@ -342,7 +373,13 @@ public final class CardColorHelper {
         if (accentBar == null) {
             return;
         }
-        accentBar.setBackgroundColor(getTheme(color).accentColor);
+        CardTheme theme = getTheme(color);
+        Object existingTag = accentBar.getTag(R.id.card_accent_bar);
+        if (existingTag instanceof Integer && ((Integer) existingTag).intValue() == theme.colorValue) {
+            return;
+        }
+        accentBar.setBackgroundColor(theme.accentColor);
+        accentBar.setTag(R.id.card_accent_bar, Integer.valueOf(theme.colorValue));
     }
 
     /**
@@ -355,15 +392,34 @@ public final class CardColorHelper {
         if (badge == null) {
             return;
         }
-        Context context = badge.getContext();
         CardTheme theme = getTheme(color);
+        Object existingTag = badge.getTag(R.id.text_category_badge);
+        Drawable existingBg = badge.getBackground();
+        if (existingTag instanceof Integer
+                && ((Integer) existingTag).intValue() == theme.colorValue
+                && existingBg instanceof GradientDrawable) {
+            return;
+        }
+
+        Context context = badge.getContext();
+        int strokeWidth = Math.max(1, UiInsetsHelper.dpToPx(context, 1f));
+        if (existingTag instanceof Integer && existingBg instanceof GradientDrawable) {
+            GradientDrawable bg = (GradientDrawable) existingBg;
+            bg.setColor(theme.badgeBgColor);
+            bg.setStroke(strokeWidth, theme.badgeStrokeColor);
+            badge.setTextColor(theme.badgeTextColor);
+            badge.setTag(R.id.text_category_badge, Integer.valueOf(theme.colorValue));
+            return;
+        }
+
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(UiInsetsHelper.dpToPx(context, 6f));
         bg.setColor(theme.badgeBgColor);
-        bg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(context, 1f)), theme.badgeStrokeColor);
+        bg.setStroke(strokeWidth, theme.badgeStrokeColor);
         badge.setBackground(bg);
         badge.setTextColor(theme.badgeTextColor);
+        badge.setTag(R.id.text_category_badge, Integer.valueOf(theme.colorValue));
     }
 
     /**
@@ -376,21 +432,37 @@ public final class CardColorHelper {
         if (badgeView == null) {
             return;
         }
+        Object existingTag = badgeView.getTag(R.id.text_todo_badge);
+        Drawable existingBg = badgeView.getBackground();
+        if (existingTag instanceof Boolean
+                && ((Boolean) existingTag).booleanValue() == allCompleted
+                && existingBg instanceof GradientDrawable) {
+            return;
+        }
+
         Context context = badgeView.getContext();
+        int strokeWidth = Math.max(1, UiInsetsHelper.dpToPx(context, 1f));
+        int bgColor = allCompleted ? 0xFFDCFCE7 : 0xFFFEF3C7;
+        int strokeColor = allCompleted ? 0xFF86EFAC : 0xFFFDE68A;
+        int textColor = allCompleted ? 0xFF15803D : 0xFFB45309;
+
+        if (existingTag instanceof Boolean && existingBg instanceof GradientDrawable) {
+            GradientDrawable bg = (GradientDrawable) existingBg;
+            bg.setColor(bgColor);
+            bg.setStroke(strokeWidth, strokeColor);
+            badgeView.setTextColor(textColor);
+            badgeView.setTag(R.id.text_todo_badge, Boolean.valueOf(allCompleted));
+            return;
+        }
+
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
         bg.setCornerRadius(UiInsetsHelper.dpToPx(context, 6f));
-        int strokeWidth = Math.max(1, UiInsetsHelper.dpToPx(context, 1f));
-        if (allCompleted) {
-            bg.setColor(0xFFDCFCE7);
-            bg.setStroke(strokeWidth, 0xFF86EFAC);
-            badgeView.setTextColor(0xFF15803D);
-        } else {
-            bg.setColor(0xFFFEF3C7);
-            bg.setStroke(strokeWidth, 0xFFFDE68A);
-            badgeView.setTextColor(0xFFB45309);
-        }
+        bg.setColor(bgColor);
+        bg.setStroke(strokeWidth, strokeColor);
         badgeView.setBackground(bg);
+        badgeView.setTextColor(textColor);
+        badgeView.setTag(R.id.text_todo_badge, Boolean.valueOf(allCompleted));
     }
 
     /**

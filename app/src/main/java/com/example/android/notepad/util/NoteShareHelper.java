@@ -130,13 +130,16 @@ public final class NoteShareHelper {
                                        final String title, final String content,
                                        final String category, final int color,
                                        final long modifiedDate) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return;
+        }
         String[] options = new String[] {
                 activity.getString(R.string.share_dialog_image),
                 activity.getString(R.string.share_dialog_text),
                 activity.getString(R.string.share_dialog_copy)
         };
 
-        new AlertDialog.Builder(activity)
+        AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.menu_share)
                 .setItems(options, new DialogInterface.OnClickListener() {
                     @Override
@@ -162,6 +165,8 @@ public final class NoteShareHelper {
                     }
                 })
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
-                .show();
+                .create();
+        dialog.show();
+        PaperDialogHelper.applyPaperStyle(dialog, activity, false);
     }
 }

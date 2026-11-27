@@ -330,23 +330,27 @@ public final class UiInsetsHelper {
                     imeNetHeightPx = imeVisible ? Math.max(0, rawBottom - navBarBottomPx) : 0;
                 }
 
-                // 根视图承担左右安全区；若未传入独立顶栏则顺带承担顶部状态栏避让
-                v.setPadding(
+                // 根视图承担左右安全区；若未传入独立顶栏则顺带承担顶部状态栏避让（四边判重避免无意义重排）
+                setPaddingIfChanged(
+                        v,
                         baseRootPad[0] + leftInset,
                         baseRootPad[1] + (topBar == null ? topInset : 0),
                         baseRootPad[2] + rightInset,
                         baseRootPad[3]);
 
                 if (topBar != null && baseTopPad != null) {
-                    topBar.setPadding(
+                    setPaddingIfChanged(
+                            topBar,
                             baseTopPad[0],
                             baseTopPad[1] + topInset,
                             baseTopPad[2],
                             baseTopPad[3]);
                 }
 
-                if (bottomContainer != null && baseBottomPad != null) {
-                    bottomContainer.setPadding(
+                // 当调用方注册了 listener 时，由调用方统一协调三态底部容器内边距，避免同帧双重 setPadding
+                if (listener == null && bottomContainer != null && baseBottomPad != null) {
+                    setPaddingIfChanged(
+                            bottomContainer,
                             baseBottomPad[0],
                             baseBottomPad[1],
                             baseBottomPad[2],
@@ -360,6 +364,28 @@ public final class UiInsetsHelper {
             }
         });
         requestApplyInsetsWhenReady(rootView);
+    }
+
+    /**
+     * 仅当目标视图的四边内边距与现有值不同时才调用 {@link View#setPadding(int, int, int, int)}，
+     * 避免 IME 动画逐帧 Insets 回调触发不必要的 {@code requestLayout()}。
+     *
+     * @param view   目标视图
+     * @param left   目标左内边距（px）
+     * @param top    目标上内边距（px）
+     * @param right  目标右内边距（px）
+     * @param bottom 目标下内边距（px）
+     */
+    private static void setPaddingIfChanged(View view, int left, int top, int right, int bottom) {
+        if (view == null) {
+            return;
+        }
+        if (view.getPaddingLeft() != left
+                || view.getPaddingTop() != top
+                || view.getPaddingRight() != right
+                || view.getPaddingBottom() != bottom) {
+            view.setPadding(left, top, right, bottom);
+        }
     }
 
     /**

@@ -145,7 +145,7 @@ public final class TodoHelper {
                 editText.setSelection(newCursor);
             }
         }
-        applyTodoCompletedSpans(editable);
+        applyTodoCompletedSpans(editable, lineStart, lineStart);
     }
 
     /**
@@ -186,7 +186,7 @@ public final class TodoHelper {
                 editText.setSelection(newCursor);
             }
         }
-        applyTodoCompletedSpans(editable);
+        applyTodoCompletedSpans(editable, lineStart, lineStart);
     }
 
     /**
@@ -229,7 +229,7 @@ public final class TodoHelper {
                 editText.setSelection(newCursor);
             }
         }
-        applyTodoCompletedSpans(editable);
+        applyTodoCompletedSpans(editable, lineStart, lineStart);
     }
 
     /**
@@ -274,7 +274,7 @@ public final class TodoHelper {
     /**
      * 判断指定光标位置所在行是否以待办复选框前缀（{@code "☐ "} 或 {@code "☑ "}）开头。
      *
-     * @param text 完整正文字符序列
+     * @param text      完整正文字符序列
      * @param cursorPos 光标字符索引位置
      * @return 若为待办行返回 {@code true}，否则返回 {@code false}
      */
@@ -284,9 +284,21 @@ public final class TodoHelper {
     }
 
     /**
+     * 判断选区 {@code [selStart, selEnd]} 覆盖的所有非空行是否均为待办行（折叠光标时检测当前行）。
+     *
+     * @param text     完整正文字符序列
+     * @param selStart 选区起点（或光标位置）
+     * @param selEnd   选区终点
+     * @return 选区覆盖的全部非空行均为待办行时返回 {@code true}
+     */
+    public static boolean isLineTodo(CharSequence text, int selStart, int selEnd) {
+        return isSelectionMatchingListType(text, selStart, selEnd, 0);
+    }
+
+    /**
      * 判断指定光标位置所在行是否以无序项目符号前缀（{@code "• "}）开头。
      *
-     * @param text 完整正文字符序列
+     * @param text      完整正文字符序列
      * @param cursorPos 光标字符索引位置
      * @return 若为无序列表行返回 {@code true}，否则返回 {@code false}
      */
@@ -296,9 +308,21 @@ public final class TodoHelper {
     }
 
     /**
+     * 判断选区 {@code [selStart, selEnd]} 覆盖的所有非空行是否均为无序项目符号行（折叠光标时检测当前行）。
+     *
+     * @param text     完整正文字符序列
+     * @param selStart 选区起点（或光标位置）
+     * @param selEnd   选区终点
+     * @return 选区覆盖的全部非空行均为无序列表行时返回 {@code true}
+     */
+    public static boolean isLineBullet(CharSequence text, int selStart, int selEnd) {
+        return isSelectionMatchingListType(text, selStart, selEnd, 1);
+    }
+
+    /**
      * 判断指定光标位置所在行是否匹配有序编号前缀（{@code ^\d+\. }）。
      *
-     * @param text 完整正文字符序列
+     * @param text      完整正文字符序列
      * @param cursorPos 光标字符索引位置
      * @return 若为有序列表行返回 {@code true}，否则返回 {@code false}
      */
@@ -308,9 +332,87 @@ public final class TodoHelper {
     }
 
     /**
-     * 截取包含给定光标位置的那一整行文本（不含换行符）。
+     * 判断选区 {@code [selStart, selEnd]} 覆盖的所有非空行是否均为有序编号行（折叠光标时检测当前行）。
      *
-     * @param text 完整文本序列
+     * @param text     完整正文字符序列
+     * @param selStart 选区起点（或光标位置）
+     * @param selEnd   选区终点
+     * @return 选区覆盖的全部非空行均为有序列表行时返回 {@code true}
+     */
+    public static boolean isLineNumbered(CharSequence text, int selStart, int selEnd) {
+        return isSelectionMatchingListType(text, selStart, selEnd, 2);
+    }
+
+    /**
+     * 检测选区 {@code [selStart, selEnd]} 覆盖的所有非空行是否一致满足指定列表类型。
+     *
+     * @param text     完整正文字符序列
+     * @param selStart 选区起点
+     * @param selEnd   选区终点
+     * @param listMode {@code 0}=待办，{@code 1}=无序符号，{@code 2}=有序编号
+     * @return 所有非空行均匹配目标列表类型时返回 {@code true}
+     */
+    private static boolean isSelectionMatchingListType(CharSequence text, int selStart, int selEnd,
+                                                       int listMode) {
+        if (text == null || text.length() == 0) {
+            return false;
+        }
+        int len = text.length();
+        int start = Math.max(0, Math.min(Math.min(selStart, selEnd), len));
+        int end = Math.max(0, Math.min(Math.max(selStart, selEnd), len));
+        if (start == end) {
+            if (listMode == 0) {
+                return isLineTodo(text, start);
+            } else if (listMode == 1) {
+                return isLineBullet(text, start);
+            } else {
+                return isLineNumbered(text, start);
+            }
+        }
+        int blockStart = start;
+        while (blockStart > 0 && text.charAt(blockStart - 1) != '\n') {
+            blockStart--;
+        }
+        int effectiveEnd = (end > start && end > 0 && text.charAt(end - 1) == '\n') ? (end - 1) : end;
+        int blockEnd = effectiveEnd;
+        while (blockEnd < len && text.charAt(blockEnd) != '\n') {
+            blockEnd++;
+        }
+
+        boolean foundNonEmpty = false;
+        int cursor = blockStart;
+        while (cursor <= blockEnd) {
+            int lineEnd = cursor;
+            while (lineEnd < blockEnd && text.charAt(lineEnd) != '\n') {
+                lineEnd++;
+            }
+            if (lineEnd > cursor) {
+                foundNonEmpty = true;
+                String line = text.subSequence(cursor, lineEnd).toString();
+                boolean matched;
+                if (listMode == 0) {
+                    matched = line.startsWith(TODO_UNCHECKED_PREFIX) || line.startsWith(TODO_CHECKED_PREFIX);
+                } else if (listMode == 1) {
+                    matched = line.startsWith(BULLET_PREFIX);
+                } else {
+                    matched = NUMBERED_PREFIX_PATTERN.matcher(line).find();
+                }
+                if (!matched) {
+                    return false;
+                }
+            }
+            if (lineEnd >= blockEnd) {
+                break;
+            }
+            cursor = lineEnd + 1;
+        }
+        return foundNonEmpty;
+    }
+
+    /**
+     * 截取包含给定光标位置的那一整行文本（不含换行符），直接扫描字符避免全篇 {@code toString()} 分配。
+     *
+     * @param text      完整文本序列
      * @param cursorPos 光标位置（越界时会自动钳位）
      * @return 当前行文本；输入为空时返回空串 {@code ""}
      */
@@ -318,14 +420,17 @@ public final class TodoHelper {
         if (text == null || text.length() == 0) {
             return "";
         }
-        String str = text.toString();
-        int clampedPos = Math.max(0, Math.min(cursorPos, str.length()));
-        int lineStart = (clampedPos == 0) ? 0 : (str.lastIndexOf('\n', clampedPos - 1) + 1);
-        int lineEnd = str.indexOf('\n', clampedPos);
-        if (lineEnd < 0) {
-            lineEnd = str.length();
+        int len = text.length();
+        int clampedPos = Math.max(0, Math.min(cursorPos, len));
+        int lineStart = clampedPos;
+        while (lineStart > 0 && text.charAt(lineStart - 1) != '\n') {
+            lineStart--;
         }
-        return str.substring(lineStart, lineEnd);
+        int lineEnd = clampedPos;
+        while (lineEnd < len && text.charAt(lineEnd) != '\n') {
+            lineEnd++;
+        }
+        return text.subSequence(lineStart, lineEnd).toString();
     }
 
     /**
@@ -438,7 +543,7 @@ public final class TodoHelper {
     }
 
     /**
-     * 刷新所有已完成待办行（以 {@code ☑} 开头）的视觉删除线与灰化前景色。
+     * 刷新所有已完成待办行（以 {@code ☑} 开头）的视觉删除线与灰化前景色（全篇扫描重载，用于初始加载/回滚/粘贴）。
      * <p>
      * 仅清理专属的 {@link TodoStrikethroughSpan} 与 {@link TodoForegroundColorSpan}，
      * 确保不会破坏用户对正文施加的富文本颜色或删除线样式。
@@ -449,32 +554,88 @@ public final class TodoHelper {
         if (editable == null) {
             return;
         }
-        TodoStrikethroughSpan[] oldStrikes = editable.getSpans(0, editable.length(),
-                TodoStrikethroughSpan.class);
-        for (int i = 0; i < oldStrikes.length; i++) {
-            editable.removeSpan(oldStrikes[i]);
+        applyTodoCompletedSpans(editable, 0, editable.length());
+    }
+
+    /**
+     * 局部刷新指定编辑区间 {@code [rangeStart, rangeEnd]} 所覆盖整行范围内的已完成待办样式 Span，
+     * 避免连续打字时逐字执行全篇 {@code toString()} 与全量删建 Span。
+     *
+     * @param editable   待刷新的可编辑文本对象，为 {@code null} 时安全返回
+     * @param rangeStart 受影响区间的起始字符下标
+     * @param rangeEnd   受影响区间的结束字符下标
+     */
+    public static void applyTodoCompletedSpans(Editable editable, int rangeStart, int rangeEnd) {
+        if (editable == null) {
+            return;
         }
-        TodoForegroundColorSpan[] oldColors = editable.getSpans(0, editable.length(),
-                TodoForegroundColorSpan.class);
-        for (int i = 0; i < oldColors.length; i++) {
-            editable.removeSpan(oldColors[i]);
+        int len = editable.length();
+        if (len == 0) {
+            removeTodoSpansInRange(editable, 0, 0);
+            return;
+        }
+        int safeStart = Math.max(0, Math.min(Math.min(rangeStart, rangeEnd), len));
+        int safeEnd = Math.max(0, Math.min(Math.max(rangeStart, rangeEnd), len));
+
+        // 向外扩展至完整行边界 [lineStart, lineEnd]
+        int lineStart = safeStart;
+        while (lineStart > 0 && editable.charAt(lineStart - 1) != '\n') {
+            lineStart--;
+        }
+        int lineEnd = safeEnd;
+        while (lineEnd < len && editable.charAt(lineEnd) != '\n') {
+            lineEnd++;
         }
 
-        String text = editable.toString();
-        int len = text.length();
-        int lineStart = 0;
-        while (lineStart < len) {
-            int lineEnd = text.indexOf('\n', lineStart);
-            if (lineEnd < 0) {
-                lineEnd = len;
+        removeTodoSpansInRange(editable, lineStart, lineEnd);
+
+        int cursor = lineStart;
+        while (cursor < lineEnd) {
+            int nextNl = cursor;
+            while (nextNl < lineEnd && editable.charAt(nextNl) != '\n') {
+                nextNl++;
             }
-            if (lineEnd > lineStart && text.charAt(lineStart) == '\u2611') {
+            if (nextNl > cursor && editable.charAt(cursor) == '\u2611') {
                 editable.setSpan(new TodoStrikethroughSpan(),
-                        lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        cursor, nextNl, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 editable.setSpan(new TodoForegroundColorSpan(0xFF94A3B8),
-                        lineStart, lineEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        cursor, nextNl, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
-            lineStart = lineEnd + 1;
+            cursor = nextNl + 1;
+        }
+    }
+
+    /**
+     * 仅移除与 {@code [rangeStart, rangeEnd]} 区间相交的专属待办 Span。
+     *
+     * @param editable   可编辑文本对象
+     * @param rangeStart 区间起点
+     * @param rangeEnd   区间终点
+     */
+    private static void removeTodoSpansInRange(Editable editable, int rangeStart, int rangeEnd) {
+        TodoStrikethroughSpan[] oldStrikes = editable.getSpans(rangeStart, rangeEnd,
+                TodoStrikethroughSpan.class);
+        if (oldStrikes != null) {
+            for (int i = 0; i < oldStrikes.length; i++) {
+                int s = editable.getSpanStart(oldStrikes[i]);
+                int e = editable.getSpanEnd(oldStrikes[i]);
+                if (s < 0 || (e > rangeStart && s < rangeEnd)
+                        || (s == e && s >= rangeStart && s <= rangeEnd)) {
+                    editable.removeSpan(oldStrikes[i]);
+                }
+            }
+        }
+        TodoForegroundColorSpan[] oldColors = editable.getSpans(rangeStart, rangeEnd,
+                TodoForegroundColorSpan.class);
+        if (oldColors != null) {
+            for (int i = 0; i < oldColors.length; i++) {
+                int s = editable.getSpanStart(oldColors[i]);
+                int e = editable.getSpanEnd(oldColors[i]);
+                if (s < 0 || (e > rangeStart && s < rangeEnd)
+                        || (s == e && s >= rangeStart && s <= rangeEnd)) {
+                    editable.removeSpan(oldColors[i]);
+                }
+            }
         }
     }
 }

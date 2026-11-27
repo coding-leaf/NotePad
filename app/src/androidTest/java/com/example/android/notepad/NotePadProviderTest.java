@@ -22,6 +22,8 @@ import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.test.ProviderTestCase2;
 import android.test.mock.MockContentResolver;
@@ -31,6 +33,7 @@ import android.text.style.UnderlineSpan;
 import android.widget.EditText;
 
 import com.example.android.notepad.data.BackupRestoreHelper;
+import com.example.android.notepad.util.EditorUndoManager;
 import com.example.android.notepad.util.RichTextSpanHelper;
 import com.example.android.notepad.util.TagHelper;
 import com.example.android.notepad.util.TodoHelper;
@@ -47,6 +50,10 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * This class tests the content provider for the Note Pad sample application.
@@ -1013,6 +1020,249 @@ public class NotePadProviderTest extends ProviderTestCase2<NotePadProvider> {
             assertEquals("", c.getString(2));
         } finally {
             c.close();
+        }
+    }
+
+    /**
+     * 校验 {@link TagHelper#queryDistinctTags(android.content.ContentResolver, String)} 按分类过滤、
+     * 未分类兼容（NULL 与空串）及历史记录 {@code status IS NULL} 的去重标签查询契约。
+     */
+    public void testTagHelperQueryDistinctTagsByCategoryAndNullStatus() {
+        ContentValues workActive = new ContentValues();
+        workActive.put(NotePad.Notes.COLUMN_NAME_TITLE, "WorkActive");
+        workActive.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        workActive.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "工作");
+        workActive.put(NotePad.Notes.COLUMN_NAME_TAGS, "设计,评审");
+        workActive.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, workActive);
+
+        // 模拟历史版本遗留的 status IS NULL 活跃记录
+        ContentValues workNullStatus = new ContentValues();
+        workNullStatus.put(NotePad.Notes.COLUMN_NAME_TITLE, "WorkNullStatus");
+        workNullStatus.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        workNullStatus.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "工作");
+        workNullStatus.put(NotePad.Notes.COLUMN_NAME_TAGS, "旧版");
+        workNullStatus.putNull(NotePad.Notes.COLUMN_NAME_STATUS);
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, workNullStatus);
+
+        ContentValues lifeActive = new ContentValues();
+        lifeActive.put(NotePad.Notes.COLUMN_NAME_TITLE, "LifeActive");
+        lifeActive.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        lifeActive.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "生活");
+        lifeActive.put(NotePad.Notes.COLUMN_NAME_TAGS, "阅读");
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, lifeActive);
+
+        ContentValues uncatEmpty = new ContentValues();
+        uncatEmpty.put(NotePad.Notes.COLUMN_NAME_TITLE, "UncatEmpty");
+        uncatEmpty.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        uncatEmpty.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "");
+        uncatEmpty.put(NotePad.Notes.COLUMN_NAME_TAGS, "随笔");
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, uncatEmpty);
+
+        ContentValues uncatNull = new ContentValues();
+        uncatNull.put(NotePad.Notes.COLUMN_NAME_TITLE, "UncatNull");
+        uncatNull.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        uncatNull.putNull(NotePad.Notes.COLUMN_NAME_CATEGORY);
+        uncatNull.putNull(NotePad.Notes.COLUMN_NAME_STATUS);
+        uncatNull.put(NotePad.Notes.COLUMN_NAME_TAGS, "草稿");
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, uncatNull);
+
+        ContentValues workTrashed = new ContentValues();
+        workTrashed.put(NotePad.Notes.COLUMN_NAME_TITLE, "WorkTrashed");
+        workTrashed.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        workTrashed.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "工作");
+        workTrashed.put(NotePad.Notes.COLUMN_NAME_TAGS, "已删标签");
+        workTrashed.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_TRASHED);
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, workTrashed);
+
+        ContentValues workArchived = new ContentValues();
+        workArchived.put(NotePad.Notes.COLUMN_NAME_TITLE, "WorkArchived");
+        workArchived.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body");
+        workArchived.put(NotePad.Notes.COLUMN_NAME_CATEGORY, "工作");
+        workArchived.put(NotePad.Notes.COLUMN_NAME_TAGS, "归档标签");
+        workArchived.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ARCHIVED);
+        mMockResolver.insert(NotePad.Notes.CONTENT_URI, workArchived);
+
+        List<String> allTags = TagHelper.queryDistinctTags(mMockResolver, null);
+        assertTrue(allTags.contains("设计"));
+        assertTrue(allTags.contains("评审"));
+        assertTrue(allTags.contains("旧版"));
+        assertTrue(allTags.contains("阅读"));
+        assertTrue(allTags.contains("随笔"));
+        assertTrue(allTags.contains("草稿"));
+        assertFalse(allTags.contains("已删标签"));
+        assertFalse(allTags.contains("归档标签"));
+
+        List<String> workTags = TagHelper.queryDistinctTags(mMockResolver, "工作");
+        assertEquals(3, workTags.size());
+        assertTrue(workTags.contains("设计"));
+        assertTrue(workTags.contains("评审"));
+        assertTrue(workTags.contains("旧版"));
+        assertFalse(workTags.contains("阅读"));
+        assertFalse(workTags.contains("已删标签"));
+
+        List<String> uncatTags = TagHelper.queryDistinctTags(mMockResolver, "");
+        assertEquals(2, uncatTags.size());
+        assertTrue(uncatTags.contains("随笔"));
+        assertTrue(uncatTags.contains("草稿"));
+        assertFalse(uncatTags.contains("设计"));
+
+        assertTrue(TagHelper.queryDistinctTags(mMockResolver, "不存在分类").isEmpty());
+    }
+
+    /**
+     * 校验 {@link RichTextSpanHelper#isBlockStyleOnLine} 在跨多行（含空行与 {@code \n} 间隔）选区下，
+     * 所有非空行一致时返回 {@code true}、样式混杂时返回 {@code false}。
+     */
+    public void testRichTextSpanHelperMultiLineBlockStyleAcrossNewline() {
+        SpannableStringBuilder multiAll = new SpannableStringBuilder("First Heading\n\nThird Heading");
+        RichTextSpanHelper.toggleBlockStyle(multiAll, 0, multiAll.length(), RichTextSpanHelper.TYPE_HEADING);
+        RichTextSpanHelper.toggleAlignStyle(multiAll, 0, multiAll.length(), RichTextSpanHelper.TYPE_ALIGN_CENTER);
+
+        assertTrue(RichTextSpanHelper.isBlockStyleOnLine(
+                multiAll, 2, multiAll.length() - 2, RichTextSpanHelper.TYPE_HEADING));
+        assertTrue(RichTextSpanHelper.isBlockStyleOnLine(
+                multiAll, 2, multiAll.length() - 2, RichTextSpanHelper.TYPE_ALIGN_CENTER));
+
+        SpannableStringBuilder mixed = new SpannableStringBuilder("Heading Line\nPlain Line");
+        RichTextSpanHelper.toggleBlockStyle(mixed, 0, 12, RichTextSpanHelper.TYPE_HEADING);
+        RichTextSpanHelper.toggleAlignStyle(mixed, 0, 12, RichTextSpanHelper.TYPE_ALIGN_RIGHT);
+
+        assertTrue(RichTextSpanHelper.isBlockStyleOnLine(mixed, 0, 12, RichTextSpanHelper.TYPE_HEADING));
+        assertTrue(RichTextSpanHelper.isBlockStyleOnLine(mixed, 0, 12, RichTextSpanHelper.TYPE_ALIGN_RIGHT));
+        assertFalse(RichTextSpanHelper.isBlockStyleOnLine(mixed, 2, mixed.length(), RichTextSpanHelper.TYPE_HEADING));
+        assertFalse(RichTextSpanHelper.isBlockStyleOnLine(mixed, 2, mixed.length(), RichTextSpanHelper.TYPE_ALIGN_RIGHT));
+    }
+
+    /**
+     * 校验 {@link TodoHelper#applyTodoCompletedSpans(android.text.Editable, int, int)}
+     * 仅局部更新受影响行的完成态删除线与前景色，不误删或重创其他行现有 Span。
+     */
+    public void testTodoHelperLocalizedApplyTodoCompletedSpans() {
+        SpannableStringBuilder ssb = new SpannableStringBuilder("\u2611 Task One\n\u2611 Task Two\n\u2610 Task Three");
+        TodoHelper.applyTodoCompletedSpans(ssb);
+
+        TodoHelper.TodoStrikethroughSpan[] initialStrikes =
+                ssb.getSpans(0, ssb.length(), TodoHelper.TodoStrikethroughSpan.class);
+        assertEquals(2, initialStrikes.length);
+        int secondLineStart = ssb.toString().indexOf("\u2611 Task Two");
+        TodoHelper.TodoStrikethroughSpan[] secondLineStrikesBefore =
+                ssb.getSpans(secondLineStart, secondLineStart + 10, TodoHelper.TodoStrikethroughSpan.class);
+        assertEquals(1, secondLineStrikesBefore.length);
+        TodoHelper.TodoStrikethroughSpan preservedSpanInstance = secondLineStrikesBefore[0];
+
+        // 仅将第一行改为未完成，并只针对第一行区间执行局部刷新
+        ssb.replace(0, 1, "\u2610");
+        TodoHelper.applyTodoCompletedSpans(ssb, 0, 5);
+
+        assertEquals(0, ssb.getSpans(0, secondLineStart - 1,
+                TodoHelper.TodoStrikethroughSpan.class).length);
+        assertEquals(0, ssb.getSpans(0, secondLineStart - 1,
+                TodoHelper.TodoForegroundColorSpan.class).length);
+
+        TodoHelper.TodoStrikethroughSpan[] secondLineStrikesAfter =
+                ssb.getSpans(secondLineStart, secondLineStart + 10, TodoHelper.TodoStrikethroughSpan.class);
+        assertEquals(1, secondLineStrikesAfter.length);
+        assertSame("局部刷新第一行时不应重建第二行原有待办 Span",
+                preservedSpanInstance, secondLineStrikesAfter[0]);
+    }
+
+    /**
+     * 校验 {@link EditorUndoManager#scheduleTypingCommit(EditorUndoManager.SnapshotProvider)}
+     * 不会在每次打字时同步调用 {@code capture()}，仅在 {@code flushPendingTypingCommit()} 或防抖到期时捕获快照。
+     */
+    public void testEditorUndoManagerLazySnapshotProviderAndFlush() throws Throwable {
+        final Handler mainHandler = new Handler(Looper.getMainLooper());
+        final AtomicInteger captureCount = new AtomicInteger(0);
+        final AtomicReference<String> bodyRef = new AtomicReference<String>("B1");
+        final CountDownLatch debounceCaptureLatch = new CountDownLatch(1);
+        final AtomicReference<EditorUndoManager> managerRef = new AtomicReference<EditorUndoManager>();
+        final AtomicReference<Throwable> errorRef = new AtomicReference<Throwable>();
+
+        final EditorUndoManager.SnapshotProvider provider = new EditorUndoManager.SnapshotProvider() {
+            @Override
+            public EditorUndoManager.EditorSnapshot capture() {
+                int count = captureCount.incrementAndGet();
+                if (count >= 2) {
+                    debounceCaptureLatch.countDown();
+                }
+                String body = bodyRef.get();
+                return new EditorUndoManager.EditorSnapshot(
+                        "Title", body, "", body.length(), body.length(), false);
+            }
+        };
+
+        final CountDownLatch phase1Latch = new CountDownLatch(1);
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    EditorUndoManager undoManager = new EditorUndoManager();
+                    managerRef.set(undoManager);
+                    undoManager.reset(new EditorUndoManager.EditorSnapshot(
+                            "Title", "B0", "", 2, 2, false));
+
+                    bodyRef.set("B1");
+                    undoManager.scheduleTypingCommit(provider);
+                    bodyRef.set("B2");
+                    undoManager.scheduleTypingCommit(provider);
+                    bodyRef.set("B3");
+                    undoManager.scheduleTypingCommit(provider);
+
+                    assertEquals("连续调度防抖提交不应同步触发 capture()", 0, captureCount.get());
+                    assertTrue(undoManager.canUndo());
+
+                    undoManager.flushPendingTypingCommit();
+                    assertEquals("flushPendingTypingCommit 应仅捕获一次最新快照", 1, captureCount.get());
+                    EditorUndoManager.EditorSnapshot undone = undoManager.undo();
+                    assertNotNull(undone);
+                    assertEquals("B0", undone.body);
+                    EditorUndoManager.EditorSnapshot redone = undoManager.redo();
+                    assertNotNull(redone);
+                    assertEquals("B3", redone.body);
+
+                    // 调度懒加载防抖，不立即捕获
+                    bodyRef.set("B4");
+                    undoManager.scheduleTypingCommit(provider);
+                    assertEquals(1, captureCount.get());
+                } catch (Throwable t) {
+                    errorRef.set(t);
+                } finally {
+                    phase1Latch.countDown();
+                }
+            }
+        });
+        assertTrue("主线程阶段一超时", phase1Latch.await(5, TimeUnit.SECONDS));
+        if (errorRef.get() != null) {
+            throw errorRef.get();
+        }
+
+        // 等待主线程 Looper 自然触发 600ms 防抖回调
+        assertTrue("防抖到期后应自动调用一次 capture()",
+                debounceCaptureLatch.await(5, TimeUnit.SECONDS));
+
+        // 排在主线程后续消息之后验证撤销栈已入栈 B3 -> B4
+        final CountDownLatch phase2Latch = new CountDownLatch(1);
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    EditorUndoManager undoManager = managerRef.get();
+                    assertEquals(2, captureCount.get());
+                    EditorUndoManager.EditorSnapshot afterDebounceUndo = undoManager.undo();
+                    assertNotNull(afterDebounceUndo);
+                    assertEquals("B3", afterDebounceUndo.body);
+                    undoManager.release();
+                } catch (Throwable t) {
+                    errorRef.set(t);
+                } finally {
+                    phase2Latch.countDown();
+                }
+            }
+        });
+        assertTrue("主线程阶段二超时", phase2Latch.await(5, TimeUnit.SECONDS));
+        if (errorRef.get() != null) {
+            throw errorRef.get();
         }
     }
 

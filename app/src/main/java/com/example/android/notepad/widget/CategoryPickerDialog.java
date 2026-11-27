@@ -20,39 +20,43 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
-import android.content.DialogInterface;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.example.android.notepad.R;
+import com.example.android.notepad.util.PaperDialogHelper;
 import com.example.android.notepad.util.UiInsetsHelper;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
- * 笔记分类选择弹窗（纯 Android Platform SDK 实现）。
+ * 笔记分类选择弹窗（纯 Android Platform SDK 纸墨极简风实现）。
  * <p>
  * 用于 {@link com.example.android.notepad.NoteEditor} 中为单条笔记快速选择归类：
  * <ul>
- *   <li>顶部标题栏右侧提供“+ 添加分类”按钮，可弹出独立输入框新增自定义分类并直接归类；</li>
- *   <li>主体依次展示“未分类”、系统“预设分类”（工作/生活/学习/灵感/待办）及已有“自定义分类”；</li>
- *   <li>点选任意项即刻生效归类并关闭弹窗，当前已选分类以高亮与勾选标记清晰标识。</li>
+ *   <li>顶部标题栏右侧提供“+ 添加分类”胶囊按钮，可弹出纸墨风输入框新增自定义分类并直接归类；</li>
+ *   <li>主体采用 {@code #F7F7F8} 纸面外壳包裹 {@code #FFFFFF} 分组圆角卡片，依次展示
+ *       “未分类”、系统“预设分类”（工作/生活/学习/灵感/待办）及已有“自定义分类”；</li>
+ *   <li>点选任意项即刻生效归类并关闭弹窗，当前已选分类以暖黄底色（{@code #FFF4D9}）与墨黑勾选标识呈现。</li>
  * </ul>
  */
 public final class CategoryPickerDialog {
@@ -132,30 +136,33 @@ public final class CategoryPickerDialog {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         }
 
-        // 外层圆角容器
+        // 外层纸墨圆角外壳（12dp 圆角 + #F7F7F8 底色 + 1dp #ECEEF2 描边）
         LinearLayout root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable rootBg = new GradientDrawable();
         rootBg.setShape(GradientDrawable.RECTANGLE);
-        rootBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 18f));
-        rootBg.setColor(0xFFF8FAFC);
+        rootBg.setCornerRadius(UiInsetsHelper.dpToPx(activity, 12f));
+        rootBg.setColor(0xFFF7F7F8);
+        int rootStroke = Math.max(1, UiInsetsHelper.dpToPx(activity, 1f));
+        rootBg.setStroke(rootStroke, 0xFFECEEF2);
         root.setBackground(rootBg);
+        root.setPadding(rootStroke, rootStroke, rootStroke, rootStroke);
+        root.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         root.setClipToOutline(true);
 
-        // 1. 顶部标题栏：左侧标题 + 右上角“+ 添加分类”按钮
+        // 1. 顶部标题栏：左侧标题 + 右上角“+ 添加分类”纸墨胶囊按钮
         LinearLayout headerRow = new LinearLayout(activity);
         headerRow.setOrientation(LinearLayout.HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
-        headerRow.setBackgroundColor(0xFFFFFFFF);
         headerRow.setPadding(
                 UiInsetsHelper.dpToPx(activity, 18f),
-                UiInsetsHelper.dpToPx(activity, 10f),
                 UiInsetsHelper.dpToPx(activity, 12f),
+                UiInsetsHelper.dpToPx(activity, 14f),
                 UiInsetsHelper.dpToPx(activity, 10f));
 
         TextView titleView = new TextView(activity);
         titleView.setText(R.string.dialog_category_picker_title);
-        titleView.setTextColor(0xFF0F172A);
+        titleView.setTextColor(0xFF1A1A1A);
         titleView.setTextSize(17);
         titleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         titleView.setSingleLine(true);
@@ -174,12 +181,6 @@ public final class CategoryPickerDialog {
         root.addView(headerRow, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        // 标题栏底部分割线
-        View headerDivider = new View(activity);
-        headerDivider.setBackgroundColor(0xFFE2E8F0);
-        root.addView(headerDivider, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, UiInsetsHelper.dpToPx(activity, 1f))));
-
         // 2. 中部可滚动分类选择区
         ScrollView scrollView = new ScrollView(activity);
         scrollView.setVerticalScrollBarEnabled(false);
@@ -187,14 +188,14 @@ public final class CategoryPickerDialog {
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         int contentPadH = UiInsetsHelper.dpToPx(activity, 16f);
-        int contentPadV = UiInsetsHelper.dpToPx(activity, 14f);
-        content.setPadding(contentPadH, contentPadV, contentPadH, contentPadV);
+        content.setPadding(contentPadH, UiInsetsHelper.dpToPx(activity, 4f),
+                contentPadH, UiInsetsHelper.dpToPx(activity, 14f));
 
         // 2.1 未分类卡片（支持一键设为未分类）
         LinearLayout uncategorizedCard = createCardContainer(activity);
         View uncategorizedRow = createCategoryRow(
                 activity,
-                "\uD83D\uDCE5",
+                R.drawable.sidebar_ic_uncategorized,
                 activity.getString(R.string.filter_category_uncategorized),
                 activity.getString(R.string.dialog_category_uncategorized_subtitle),
                 activeCategory.length() == 0,
@@ -226,7 +227,7 @@ public final class CategoryPickerDialog {
                 }
                 View row = createCategoryRow(
                         activity,
-                        resolvePresetIcon(i),
+                        R.drawable.sidebar_ic_folder,
                         presetName,
                         null,
                         presetName.equals(activeCategory),
@@ -261,7 +262,7 @@ public final class CategoryPickerDialog {
                 }
                 View row = createCategoryRow(
                         activity,
-                        "\uD83D\uDCD3",
+                        R.drawable.sidebar_ic_folder,
                         customName,
                         null,
                         customName.equals(activeCategory),
@@ -289,19 +290,18 @@ public final class CategoryPickerDialog {
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 1.0f));
 
-        // 3. 底部取消操作栏
-        View footerDivider = new View(activity);
-        footerDivider.setBackgroundColor(0xFFE2E8F0);
-        root.addView(footerDivider, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, UiInsetsHelper.dpToPx(activity, 1f))));
+        // 3. 底部取消操作栏（内缩 14dp 细线 + 水波纹反馈）
+        root.addView(createRowDivider(activity));
 
         TextView btnCancel = new TextView(activity);
         btnCancel.setText(R.string.dialog_delete_cancel);
-        btnCancel.setTextColor(0xFF475569);
+        btnCancel.setTextColor(0xFF666B75);
         btnCancel.setTextSize(14);
+        btnCancel.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         btnCancel.setGravity(Gravity.CENTER);
         btnCancel.setMinHeight(UiInsetsHelper.dpToPx(activity, 48f));
-        btnCancel.setBackgroundColor(0xFFFFFFFF);
+        btnCancel.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x141F1F23), null, new ColorDrawable(0xFFFFFFFF)));
         btnCancel.setClickable(true);
         btnCancel.setFocusable(true);
         btnCancel.setOnClickListener(new View.OnClickListener() {
@@ -314,8 +314,8 @@ public final class CategoryPickerDialog {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         dialog.setContentView(root);
-        UiInsetsHelper.applyResponsiveDialogWindow(dialog, 0.90f, 440, 0.78f);
         dialog.show();
+        UiInsetsHelper.applyResponsiveDialogWindow(dialog, 0.90f, 440, 0.78f);
     }
 
     /**
@@ -338,13 +338,13 @@ public final class CategoryPickerDialog {
         LinearLayout container = new LinearLayout(activity);
         container.setOrientation(LinearLayout.VERTICAL);
         int padH = UiInsetsHelper.dpToPx(activity, 20f);
-        int padV = UiInsetsHelper.dpToPx(activity, 12f);
-        container.setPadding(padH, padV, padH, padV);
+        int padTop = UiInsetsHelper.dpToPx(activity, 12f);
+        container.setPadding(padH, padTop, padH, UiInsetsHelper.dpToPx(activity, 4f));
 
-        final EditText input = new EditText(activity);
-        input.setHint(R.string.dialog_category_add_hint);
-        input.setSingleLine(true);
-        container.addView(input);
+        final EditText input = PaperDialogHelper.createPaperEditText(
+                activity, activity.getString(R.string.dialog_category_add_hint), null);
+        container.addView(input, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         final AlertDialog addDialog = new AlertDialog.Builder(activity)
                 .setTitle(R.string.dialog_category_add_title)
@@ -353,81 +353,82 @@ public final class CategoryPickerDialog {
                 .setNegativeButton(R.string.dialog_delete_cancel, null)
                 .create();
 
-        addDialog.setOnShowListener(new DialogInterface.OnShowListener() {
-            @Override
-            public void onShow(DialogInterface d) {
-                Button positiveBtn = addDialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                if (positiveBtn != null) {
-                    positiveBtn.setOnClickListener(new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            String name = input.getText().toString().trim();
-                            if (name.length() == 0) {
-                                Toast.makeText(activity, R.string.dialog_category_add_empty_error,
-                                        Toast.LENGTH_SHORT).show();
-                                return;
-                            }
-                            boolean alreadyKnown = presetCategories.contains(name)
-                                    || existingCustom.contains(name);
-                            boolean savedNew = NotebookHubDialog.saveCustomNotebook(activity, name);
-                            addDialog.dismiss();
-                            if (parentDialog != null && parentDialog.isShowing()) {
-                                parentDialog.dismiss();
-                            }
-                            if (listener != null) {
-                                listener.onCategorySelected(name);
-                            }
-                            if (savedNew && !alreadyKnown) {
-                                Toast.makeText(activity,
-                                        activity.getString(R.string.dialog_category_add_created_toast, name),
-                                        Toast.LENGTH_SHORT).show();
-                            } else {
-                                Toast.makeText(activity,
-                                        activity.getString(R.string.dialog_category_selected_toast, name),
-                                        Toast.LENGTH_SHORT).show();
-                            }
-                        }
-                    });
-                }
-            }
-        });
-
         if (addDialog.getWindow() != null) {
             addDialog.getWindow().setSoftInputMode(
                     WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         }
         addDialog.show();
+        PaperDialogHelper.applyPaperStyle(addDialog, activity);
+
+        Button positiveBtn = addDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (positiveBtn != null) {
+            positiveBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    String name = input.getText().toString().trim();
+                    if (name.length() == 0) {
+                        Toast.makeText(activity, R.string.dialog_category_add_empty_error,
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    boolean alreadyKnown = presetCategories.contains(name)
+                            || existingCustom.contains(name);
+                    boolean savedNew = NotebookHubDialog.saveCustomNotebook(activity, name);
+                    addDialog.dismiss();
+                    if (parentDialog != null && parentDialog.isShowing()) {
+                        parentDialog.dismiss();
+                    }
+                    if (listener != null) {
+                        listener.onCategorySelected(name);
+                    }
+                    if (savedNew && !alreadyKnown) {
+                        Toast.makeText(activity,
+                                activity.getString(R.string.dialog_category_add_created_toast, name),
+                                Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(activity,
+                                activity.getString(R.string.dialog_category_selected_toast, name),
+                                Toast.LENGTH_SHORT).show();
+                    }
+                }
+            });
+        }
         input.requestFocus();
     }
 
     /**
-     * 构建弹窗右上角“+ 添加分类”胶囊操作按钮（外层保持 48dp 触控热区，内层呈现柔和蓝底胶囊）。
+     * 构建弹窗右上角“+ 添加分类”纸墨胶囊操作按钮。
+     * <p>
+     * 注意先设置 {@link RippleDrawable} 背景再显式设置四边内边距，
+     * 避免外层装饰 Drawable 覆写水平内边距导致文字贴边裁切。
      *
      * @param context 上下文对象
-     * @return 构建完成的右上角按钮视图
+     * @return 构建完成的右上角胶囊按钮视图
      */
     private static TextView createAddCategoryButton(Context context) {
         TextView btn = new TextView(context);
         btn.setText(R.string.dialog_category_add_action);
-        btn.setTextColor(0xFF2563EB);
+        btn.setTextColor(0xFF1A1A1A);
         btn.setTextSize(13);
         btn.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         btn.setGravity(Gravity.CENTER);
         btn.setSingleLine(true);
-        btn.setMinHeight(UiInsetsHelper.dpToPx(context, 48f));
+
+        GradientDrawable pillBg = new GradientDrawable();
+        pillBg.setShape(GradientDrawable.RECTANGLE);
+        pillBg.setCornerRadius(UiInsetsHelper.dpToPx(context, 16f));
+        pillBg.setColor(0xFFF2F3F5);
+        pillBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(context, 1f)), 0xFFE5E7EB);
+        btn.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x141F1F23), pillBg, null));
+
+        // 必须在 setBackground 之后设置 padding，确保 12dp 水平内边距不被覆盖
+        btn.setMinHeight(UiInsetsHelper.dpToPx(context, 36f));
         btn.setPadding(
                 UiInsetsHelper.dpToPx(context, 12f),
                 UiInsetsHelper.dpToPx(context, 6f),
                 UiInsetsHelper.dpToPx(context, 12f),
                 UiInsetsHelper.dpToPx(context, 6f));
-
-        GradientDrawable pillBg = new GradientDrawable();
-        pillBg.setShape(GradientDrawable.RECTANGLE);
-        pillBg.setCornerRadius(UiInsetsHelper.dpToPx(context, 16f));
-        pillBg.setColor(0xFFEFF6FF);
-        pillBg.setStroke(Math.max(1, UiInsetsHelper.dpToPx(context, 1f)), 0xFFBFDBFE);
-        int insetV = UiInsetsHelper.dpToPx(context, 6f);
-        btn.setBackground(new InsetDrawable(pillBg, 0, insetV, 0, insetV));
 
         btn.setClickable(true);
         btn.setFocusable(true);
@@ -444,7 +445,7 @@ public final class CategoryPickerDialog {
     private static TextView createSectionLabel(Context context, String title) {
         TextView label = new TextView(context);
         label.setText(title);
-        label.setTextColor(0xFF64748B);
+        label.setTextColor(0xFF666B75);
         label.setTextSize(12);
         label.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -457,10 +458,10 @@ public final class CategoryPickerDialog {
     }
 
     /**
-     * 创建单条可点击分类选项行（高度不低于 48dp，支持选中高亮与右侧勾选标识）。
+     * 创建单条可点击分类选项行（18dp 单色矢量图标 + 暖黄选中底色 + 至少 48dp 触控高度）。
      *
      * @param context    上下文对象
-     * @param iconText   左侧轻量图标字符
+     * @param iconResId  左侧单色矢量图标资源 ID
      * @param label      分类显示名称
      * @param subtitle   可选辅助说明文本（为 {@code null} 时不展示）
      * @param isSelected 是否为当前笔记已选中的分类
@@ -468,7 +469,7 @@ public final class CategoryPickerDialog {
      * @return 构建完成的分类列表行视图
      */
     private static View createCategoryRow(Context context,
-                                          String iconText,
+                                          int iconResId,
                                           String label,
                                           String subtitle,
                                           boolean isSelected,
@@ -479,21 +480,25 @@ public final class CategoryPickerDialog {
         row.setMinimumHeight(UiInsetsHelper.dpToPx(context, 48f));
         row.setPadding(
                 UiInsetsHelper.dpToPx(context, 14f),
-                UiInsetsHelper.dpToPx(context, 10f),
+                UiInsetsHelper.dpToPx(context, 12f),
                 UiInsetsHelper.dpToPx(context, 14f),
-                UiInsetsHelper.dpToPx(context, 10f));
-        row.setBackgroundColor(isSelected ? 0xFFEFF6FF : 0xFFFFFFFF);
+                UiInsetsHelper.dpToPx(context, 12f));
+
+        ColorDrawable contentBg = isSelected ? new ColorDrawable(0xFFFFF4D9) : null;
+        ColorDrawable maskBg = new ColorDrawable(0xFFFFFFFF);
+        row.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x141F1F23), contentBg, maskBg));
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(onClick);
 
-        TextView iconView = new TextView(context);
-        iconView.setText(iconText);
-        iconView.setTextSize(15);
-        iconView.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(
-                UiInsetsHelper.dpToPx(context, 26f), LinearLayout.LayoutParams.WRAP_CONTENT);
-        iconLp.rightMargin = UiInsetsHelper.dpToPx(context, 10f);
+        ImageView iconView = new ImageView(context);
+        iconView.setImageResource(iconResId);
+        iconView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        iconView.setColorFilter(isSelected ? 0xFF1A1A1A : 0xFF555B66, PorterDuff.Mode.SRC_IN);
+        int iconSize = UiInsetsHelper.dpToPx(context, 18f);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
+        iconLp.rightMargin = UiInsetsHelper.dpToPx(context, 12f);
         row.addView(iconView, iconLp);
 
         LinearLayout textCol = new LinearLayout(context);
@@ -504,7 +509,7 @@ public final class CategoryPickerDialog {
         TextView nameView = new TextView(context);
         nameView.setText(label);
         nameView.setTextSize(15);
-        nameView.setTextColor(isSelected ? 0xFF2563EB : 0xFF1E293B);
+        nameView.setTextColor(0xFF1A1A1A);
         nameView.setTypeface(Typeface.create(Typeface.DEFAULT,
                 isSelected ? Typeface.BOLD : Typeface.NORMAL));
         nameView.setSingleLine(true);
@@ -515,7 +520,7 @@ public final class CategoryPickerDialog {
             TextView subView = new TextView(context);
             subView.setText(subtitle);
             subView.setTextSize(12);
-            subView.setTextColor(0xFF64748B);
+            subView.setTextColor(0xFF666B75);
             subView.setSingleLine(true);
             subView.setEllipsize(TextUtils.TruncateAt.END);
             textCol.addView(subView);
@@ -523,13 +528,11 @@ public final class CategoryPickerDialog {
         row.addView(textCol);
 
         if (isSelected) {
-            TextView checkView = new TextView(context);
-            checkView.setText("\u2713");
-            checkView.setTextColor(0xFF2563EB);
-            checkView.setTextSize(16);
-            checkView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-            LinearLayout.LayoutParams checkLp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            ImageView checkView = new ImageView(context);
+            checkView.setImageResource(R.drawable.card_ic_check);
+            checkView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int checkSize = UiInsetsHelper.dpToPx(context, 18f);
+            LinearLayout.LayoutParams checkLp = new LinearLayout.LayoutParams(checkSize, checkSize);
             checkLp.leftMargin = UiInsetsHelper.dpToPx(context, 8f);
             row.addView(checkView, checkLp);
         }
@@ -538,27 +541,7 @@ public final class CategoryPickerDialog {
     }
 
     /**
-     * 为系统预设分类按顺序匹配直观的轻量标识符号。
-     *
-     * @param index 预设分类索引
-     * @return 对应的展示图标文本
-     */
-    private static String resolvePresetIcon(int index) {
-        List<String> icons = Arrays.asList(
-                "\uD83D\uDCBC", // 工作
-                "\uD83C\uDF3F", // 生活
-                "\uD83D\uDCDA", // 学习
-                "\uD83D\uDCA1", // 灵感
-                "\u2705"        // 待办
-        );
-        if (index >= 0 && index < icons.size()) {
-            return icons.get(index);
-        }
-        return "\uD83D\uDCC1";
-    }
-
-    /**
-     * 创建白色圆角分组卡片容器。
+     * 创建白色圆角分组卡片容器（10dp 圆角 + 1dp #ECEEF2 极细描边）。
      *
      * @param context 上下文对象
      * @return 带圆角与细边框的垂直线性容器
@@ -568,28 +551,31 @@ public final class CategoryPickerDialog {
         card.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.RECTANGLE);
-        bg.setCornerRadius(UiInsetsHelper.dpToPx(context, 14f));
+        bg.setCornerRadius(UiInsetsHelper.dpToPx(context, 10f));
         bg.setColor(0xFFFFFFFF);
         int strokeWidth = Math.max(1, UiInsetsHelper.dpToPx(context, 1f));
-        bg.setStroke(strokeWidth, 0xFFE2E8F0);
+        bg.setStroke(strokeWidth, 0xFFECEEF2);
         card.setBackground(bg);
         card.setPadding(strokeWidth, strokeWidth, strokeWidth, strokeWidth);
+        card.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
         card.setClipToOutline(true);
         return card;
     }
 
     /**
-     * 创建分组卡片内部的细分割线视图。
+     * 创建分组卡片或底栏内部的细分割线视图（左右各内缩 14dp）。
      *
      * @param context 上下文对象
-     * @return 1dp 高度的浅灰分割线
+     * @return 1dp 高度的纸墨浅灰细线
      */
     private static View createRowDivider(Context context) {
         View divider = new View(context);
-        divider.setBackgroundColor(0xFFF1F5F9);
+        divider.setBackgroundColor(0xFFECEEF2);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, UiInsetsHelper.dpToPx(context, 1f)));
-        lp.leftMargin = UiInsetsHelper.dpToPx(context, 48f);
+        int marginH = UiInsetsHelper.dpToPx(context, 14f);
+        lp.leftMargin = marginH;
+        lp.rightMargin = marginH;
         divider.setLayoutParams(lp);
         return divider;
     }

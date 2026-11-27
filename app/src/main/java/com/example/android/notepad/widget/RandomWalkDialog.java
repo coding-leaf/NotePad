@@ -252,9 +252,9 @@ public final class RandomWalkDialog {
         dialogWrapper.setPadding(outerPad, UiInsetsHelper.dpToPx(activity, 16f),
                 outerPad, UiInsetsHelper.dpToPx(activity, 4f));
 
-        // 极简纸墨标题（去除系统 Emoji）
+        // 极简纸墨标题
         TextView dialogTitleView = new TextView(activity);
-        dialogTitleView.setText(stripLeadingEmoji(activity.getString(R.string.random_walk_dialog_title)));
+        dialogTitleView.setText(R.string.random_walk_dialog_title);
         dialogTitleView.setTextColor(0xFF1A1A1A);
         dialogTitleView.setTextSize(17);
         dialogTitleView.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
@@ -308,27 +308,5 @@ public final class RandomWalkDialog {
         if (dialog.getButton(AlertDialog.BUTTON_NEGATIVE) != null) {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(0xFF666B75);
         }
-    }
-
-    /**
-     * 去除字符串资源开头的系统 Emoji 与空白前缀，保持极简纸墨排版。
-     *
-     * @param raw 原始标题文案
-     * @return 去除前导 Emoji 后的纯文本标题
-     */
-    private static String stripLeadingEmoji(String raw) {
-        if (raw == null) {
-            return "";
-        }
-        String trimmed = raw.trim();
-        int idx = 0;
-        while (idx < trimmed.length()) {
-            int cp = trimmed.codePointAt(idx);
-            if (Character.isLetterOrDigit(cp)) {
-                break;
-            }
-            idx += Character.charCount(cp);
-        }
-        return (idx < trimmed.length()) ? trimmed.substring(idx).trim() : trimmed;
     }
 }
