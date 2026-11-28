@@ -1,22 +1,102 @@
-# NotePad 记事本应用改造与扩展实验报告
+# 记事本 NotePad —— 移动软件开发期中实验
 
-本项目基于 Android Open Source Project (AOSP) 经典 `NotePad` 仓库（基线提交 `9279eab`）进行改造与功能扩展。在坚持 **100% 纯原生 Android Platform SDK（零 AndroidX、零 AppCompat、零 Material 3、零第三方库依赖）** 的工程约束下，完成了时间戳展示、标题/内容实时搜索两项基础要求，并深入实现了浅色纸墨 UI 美化、笔记本分类抽屉与多标签筛选、所见即所得（WYSIWYG）富文本与待办清单、三态生命周期（活跃/归档/回收站）与批量管理、记录热力图及离屏长图分享等扩展功能。
+基于课程提供的 AOSP `NotePad` 示例（`ContentProvider + SQLite`，基线提交 `9279eab`）深度重构与扩展的记事本应用。在坚持 **100% 纯原生 Android Platform SDK（零 AndroidX、零 AppCompat、零 Material 3、零第三方库依赖）** 的工程约束下，**完成了全部 2 项基本要求**，并在此基础上实现了 **8 项扩展功能**（实验要求至少 2 项）。
+
+> - **基本要求**：笔记列表时间戳显示（含按月动态分组头）、笔记标题/内容/标签搜索（含 200ms 防抖与暖黄高亮） —— **2 / 2 完成**
+> - **扩展功能**：UI 纸墨美化与 3 种书写底纹、笔记本分类抽屉与多标签筛选、WYSIWYG 富文本与待办清单、三态生命周期（活跃/归档/回收站）与底部批量操作坞、置顶与 4 维排序、16×7 记录热力图看板、720px 离屏长图零依赖分享、随机漫步回顾与 JSON 备份恢复 —— **8 项完成**
+> - **运行截图**：`docs/screenshots/` 下共 **15 张**实机运行截图，本文按「改造总览 → 基础模块 → 扩展模块」分区图文展示
+
+| 项目 | 内容 |
+| :--- | :--- |
+| **开发语言** | Java（全量 UTF-8 简体中文 Javadoc 与行内注释） |
+| **构建环境** | Android Gradle Plugin 8.13.2 / Gradle 8.13 / JDK 21 |
+| **编译与目标版本** | `compileSdk 37`，`minSdk 23`（Android 6.0），`targetSdk 36`（Android 16） |
+| **外部依赖** | **零外部依赖**（纯 Android Platform SDK 原生控件、`Canvas` 自绘与系统 `org.json`） |
+| **数据库架构** | SQLite `note_pad.db`，由原版 Schema v2（5 列）经 `ALTER TABLE` 无损迁移至 **Schema v6（11 列）** |
+| **测试环境与套件** | Android 16（API 36）Pixel 8 模拟器 + **4,773 行** JUnit 3 `androidTest` 仪器自动化测试 |
+| **架构设计文档** | [`docs/需求分析与系统架构设计书.md`](docs/需求分析与系统架构设计书.md) |
+
+---
+
+## 目录
+
+- [一、改造总览](#一改造总览)
+  - [1.1 实验要求完成情况对照表](#11-实验要求完成情况对照表)
+  - [1.2 原版 NotePad 源码分析、痛点与改造对照](#12-原版-notepad-源码分析痛点与改造对照)
+  - [1.3 代码模块与分层架构总览（6 个类 → 25 个类）](#13-代码模块与分层架构总览6-个类--25-个类)
+  - [1.4 界面布局与资源文件改造清单](#14-界面布局与资源文件改造清单)
+  - [1.5 数据库表结构与平滑升级方案（Schema v2 → v6）](#15-数据库表结构与平滑升级方案schema-v2--v6)
+- [二、基础模块（10 分保底，单列置顶）](#二基础模块10-分保底单列置顶)
+  - [2.1 笔记列表显示时间戳（5 分）](#21-笔记列表显示时间戳5-分)
+  - [2.2 笔记标题/内容搜索功能（5 分）](#22-笔记标题内容搜索功能5-分)
+- [三、扩展模块（8 分封顶）](#三扩展模块8-分封顶)
+  - [3.1 UI 美化与纯原生现代屏幕适配](#31-ui-美化与纯原生现代屏幕适配)
+  - [3.2 笔记本分类抽屉与结构化多标签筛选](#32-笔记本分类抽屉与结构化多标签筛选)
+  - [3.3 所见即所得（WYSIWYG）富文本排版、待办清单与撤销/重做](#33-所见即所得wysiwyg富文本排版待办清单与撤销重做)
+  - [3.4 三态生命周期（活跃/归档/回收站）、置顶分组、批量操作坞与多维排序](#34-三态生命周期活跃归档回收站置顶分组批量操作坞与多维排序)
+  - [3.5 进阶扩展功能（数据统计热力图 / 离屏长图分享 / 随机漫步 / JSON 备份恢复）](#35-进阶扩展功能数据统计热力图--离屏长图分享--随机漫步--json-备份恢复)
+- [四、运行方法与自动化测试记录](#四运行方法与自动化测试记录)
+- [五、说明与诚实边界](#五说明与诚实边界)
+- [六、参考资料](#六参考资料)
 
 ---
 
 ## 一、改造总览
 
-### 1.1 原版与改造后整体对比
+### 1.1 实验要求完成情况对照表
 
-| 维度 | 原版 NotePad（基线） | 改造后 NotePad（当前版本） |
+#### 1.1.1 基本要求（每个人必须完成）
+
+| # | 实验要求 | 完成情况 | 主要实现位置 | 对应截图 |
+| :---: | :--- | :---: | :--- | :--- |
+| 1 | `NotesList` 界面中笔记条目增加时间戳显示 | ✅ 已完成 | `NotesList.java`（`PROJECTION` 扩展、`NoteViewHolder` 绑定 `text_time` 与月份分组头 `text_month_header`）、`noteslist_item.xml` | [01 列表时间戳与月份分组](docs/screenshots/01-list-timestamp-and-month.png) |
+| 2 | 添加笔记查询功能（根据标题或内容查询） | ✅ 已完成 | `list_options_menu.xml`（`SearchView`）、`NotesList#performQuery`（200ms 防抖 + 参数化检索）、`util/SearchHighlightHelper` | [02 搜索命中高亮](docs/screenshots/02-search-highlight.png)、[10 搜索无结果空状态](docs/screenshots/10-search-empty-state.png) |
+
+#### 1.1.2 附加扩展功能（要求至少 2 项，实际完成 8 项）
+
+| # | 扩展功能 | 对应实验指导书建议 | 核心实现亮点 | 对应截图 |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | **UI 美化与信纸底纹** | UI 美化（主题设定、更改背景、优化编辑器） | 浅色纸墨主题、6 套纸感卡片（左侧 4dp 强调色条 + `RippleDrawable` 原地复用）、3 种书写底纹（无纹/横线/`BitmapShader` 点阵）、三态编辑面板、全面屏适配 | [01 6色卡片列表](docs/screenshots/01-list-timestamp-and-month.png)、[03 外观与底纹面板](docs/screenshots/03-ui-paper-theme-and-pattern.png) |
+| 2 | **笔记本分类与多标签** | 笔记分类 | 纯原生左侧跟手滑出分类抽屉 `NotebookHubDialog`、顶栏分类胶囊与右侧 `#` 标签浮层解耦、`TagHelper` 逗号边界精确 SQL 防误命中 | [04 侧滑分类抽屉](docs/screenshots/04-notebook-drawer.png)、[05 标签筛选浮层](docs/screenshots/05-tag-filter-popup.png)、[11 编辑页选分类](docs/screenshots/11-editor-category-picker.png) |
+| 3 | **WYSIWYG 富文本与撤销** | 优化编辑器 | 正文纯文本与 11 种自定义 Span 存 JSON（`style_spans` 列）解耦、隔离输入法 `SPAN_COMPOSING`、光标实时同步面板、50 步防抖撤销/重做 | [06 富文本与格式面板](docs/screenshots/06-editor-richtext-and-todo.png) |
+| 4 | **图文混排待办清单** | 添加待办功能 | `TodoHelper` 支持行首点按 `☐`/`☑` 原位切换并局部渲染删除线、回车自动续行与空行退出、列表卡片自动统计 `☑ 2/3` 进度徽章 | [06 编辑页待办清单](docs/screenshots/06-editor-richtext-and-todo.png)、[01 列表待办进度徽章](docs/screenshots/01-list-timestamp-and-month.png) |
+| 5 | **三态空间、回收站与批量操作** | 功能扩展（防误删恢复 / 批量管理） | `status` 区分活跃/已归档/最近删除（软删除防误删、回收站只读恢复）、长按呼出底部悬浮胶囊操作坞 `BatchActionBarView`（批量归档/换色/删除） | [07 底部批量操作坞](docs/screenshots/07-batch-action-and-pinned.png)、[08 最近删除回收站](docs/screenshots/08-recycle-bin-workspace.png) |
+| 6 | **一键置顶与 4 维排序** | 笔记排序 | 卡片右侧焦点安全图钉一键置顶并独立成组；支持按修改时间、创建时间、中文标题（`Collator`）、按卡片配色分组 4 种排序 | [07 置顶分组](docs/screenshots/07-batch-action-and-pinned.png)、[12 按卡片配色分组排序](docs/screenshots/12-sort-by-color-grouping.png) |
+| 7 | **数据统计与 16×7 记录热力图** | 统计洞察与按日检索 | `NoteStatsHelper` 统计 4 维指标，`HeatmapView` 纯 Canvas 零 GC 绘制 112 天翡翠绿热力矩阵，支持点击任意日期格反筛当天笔记 | [09 数据统计与热力图](docs/screenshots/09-insights-heatmap.png) |
+| 8 | **离屏长图分享、随机漫步与 JSON 备份** | 导出笔记、备份和恢复 | `NoteCardRenderer` 720px 离屏长图 + `NotePadProvider#openFile` 零 `FileProvider` 跨进程分享、`RandomWalkDialog` 抽卡回顾、`BackupRestoreHelper` 幂等合并备份 | [13 随机漫步](docs/screenshots/13-random-walk-review.png)、[14 长图分享](docs/screenshots/14-share-and-long-image.png)、[15 备份恢复](docs/screenshots/15-backup-and-restore.png) |
+
+---
+
+### 1.2 原版 NotePad 源码分析、痛点与改造对照
+
+#### 1.2.1 原版 NotePad 核心结构分析
+
+| 原版文件 | 原版职责 | 原版关键实现与局限 |
 | :--- | :--- | :--- |
-| **构建与 SDK 基线** | `compileSdk 23 / minSdk 11 / targetSdk 23` | AGP 8.13.2 + Gradle 8.13，`compileSdk 37 / minSdk 23 / targetSdk 36`，依然保持**零外部依赖** |
-| **代码规模与分层** | 6 个平铺 Java 类 | **25 个 Java 类**（按职责划分为根包、`data/`、`util/`、`widget/` 4 层）+ **4,773 行** JUnit 3 `androidTest` 测试 |
-| **数据库表结构** | SQLite `DATABASE_VERSION = 2`（共 5 列），升级时直接 `DROP TABLE` 删表重建 | SQLite **`DATABASE_VERSION = 6`（共 11 列）**，采用分版本 `ALTER TABLE` 无损增量迁移，旧数据零丢失 |
-| **主列表界面** | 默认 `ListActivity` + 黑底单行 `TextView`（仅显示标题） | 自定义 `notes_list.xml` + 6 色纸感卡片 `noteslist_item.xml`（显示标题、2 行摘要、修改时间戳、月份/置顶/配色分组头、分类徽章、待办进度、`#标签` 与置顶图钉） |
-| **编辑器界面** | 单一黄线 `LinedEditText`，改标题需跳独立弹窗 | 去系统 ActionBar 的沉浸式 `note_editor.xml`：内联标题+正文、顶部撤销/重做栏、元信息与多标签栏、6 色信纸 + 3 种底纹、底部三态互斥工具面板 |
+| `NotePad.java` | 数据契约类 | 定义 `AUTHORITY`（`com.google.provider.NotePad`）、`content://` URI、MIME 类型与 5 个基础列名，`DEFAULT_SORT_ORDER = "modified DESC"` |
+| `NotePadProvider.java` | 数据提供者 | `UriMatcher` 路由 `notes` 与 `notes/#`，`SQLiteOpenHelper` 建库（版本 2），`onUpgrade()` 直接 `DROP TABLE` 删表重建 |
+| `NotesList.java` | 笔记列表页 | 继承 `ListActivity`，`PROJECTION` 仅查询 `_id` 和 `title`，`SimpleCursorAdapter` 仅将 `title` 绑定到单行 `android.R.id.text1` |
+| `NoteEditor.java` | 笔记编辑页 | 处理 `ACTION_EDIT` / `ACTION_INSERT`，内部类 `LinedEditText` 在 `onDraw` 中画满行横线，`onPause` 自动保存，改标题需跳 `TitleEditor` |
 
-### 1.2 新增与修改的代码模块清单（25 个 Java 类）
+#### 1.2.2 原版存在的 6 大痛点与本项目改造对照
+
+| 原版痛点 | 原版实现 | 本项目改造方案 | 改造收益 |
+| :--- | :--- | :--- | :--- |
+| **1. 列表信息极度匮乏** | 单行 `TextView` 只显示标题，不查也不显示 `modified` 时间戳 | 扩展 10 列投影 + `NoteViewHolder` 纸感卡片，展示标题、2 行摘要、时间戳、月份/配色分组头、分类、待办进度、`#标签` 与置顶图钉 | 一眼看清笔记新旧、分类归属、内容摘要与待办完成度 |
+| **2. 无任何搜索能力** | 无搜索菜单与过滤逻辑 | 顶栏原生 `SearchView` + 200ms 输入防抖 + `(title LIKE ? OR note LIKE ? OR tags LIKE ?)` 参数化查询 + 暖黄高亮 | 毫秒级跨标题、正文、标签检索，命中词醒目定位 |
+| **3. 升级数据库即丢数据** | `onUpgrade()` 直接执行 `DROP TABLE IF EXISTS notes` | 改为按 `oldVersion < 3 / 4 / 5 / 6` 逐级执行 `ALTER TABLE notes ADD COLUMN ...` | 从 v2~v5 任意版本升级至 v6 均 100% 保留用户历史数据 |
+| **4. 物理删除无法找回** | 点击删除直接执行 SQLite `DELETE` | 新增 `status` 列实现活跃（`0`）/ 归档（`1`）/ 最近删除（`2`）三态空间，回收站内默认只读保护 | 防止手滑误删，支持单条恢复、批量恢复与一键清空 |
+| **5. 编辑器单一且无格式** | 仅支持纯文本，改标题需跳弹窗，无撤销栈 | 内联标题+正文同屏编辑，新增 11 种 WYSIWYG 富文本 Span（存 `style_spans` JSON）、待办清单与 50 步防抖撤销/重做 | 正文保持干净纯文本的同时支持丰富排版与任务推进 |
+| **6. 陈旧黑底与全面屏遮挡** | Android 2.3/4.0 黑底 Holo 风格，在 Android 15/16 上与状态栏重叠 | `@android:style/Theme.Material.Light` 浅色纸墨体系 + 6 套色卡 + 3 种底纹 + `UiInsetsHelper` Edge-to-Edge 安全区避让 | 视觉清爽护眼，完美适配挖孔屏、手势导航条与平板大屏 |
+
+#### 1.2.3 保留并延续的原版经典设计
+- **延续 `ContentProvider + SQLiteOpenHelper` 数据共享架构**：所有新字段、多维过滤与 `openFile()` 长图流均在 `NotePadProvider` 与 `NotePad` 契约类上原生演进，未引入 Room 等外部 ORM 框架；
+- **延续 `ListActivity + SimpleCursorAdapter` 游标绑定机制**：在保留原生组件骨架的同时，通过静态 `NoteViewHolder` 与 `CardColorHelper` 状态令牌缓存将列表滑动性能提升至现代水准；
+- **延续“离开编辑器自动保存”与 Intent Filter 跨组件调用契约**：完整兼容原有的 `ACTION_EDIT`、`ACTION_INSERT`、`ACTION_PASTE` 以及全部 JUnit 3 仪器测试套件。
+
+---
+
+### 1.3 代码模块与分层架构总览（6 个类 → 25 个类）
 
 ```text
 app/src/main/java/com/example/android/notepad/
@@ -27,7 +107,7 @@ app/src/main/java/com/example/android/notepad/
 ├── TitleEditor.java                    # [维护] 兼容保留标题编辑弹窗，补充修改时间戳同步与现代浅色主题
 ├── NotesLiveFolder.java                # [维护] 兼容保留动态文件夹组件
 │
-├── data/                               # [新增包] 数据统计与备份序列化层
+├── data/                               # [新增包] 数据统计与备份序列化层（2 个类）
 │   ├── NoteStatsHelper.java            # 112 天（16×7）日历热力图分桶、连续记录天数（Streak）、总字数与待办完成率计算
 │   └── BackupRestoreHelper.java        # Schema v6 全量 JSON 本地备份导出、按 created+title 联合键幂等合并恢复（兼容 v4/v5）
 │
@@ -53,17 +133,21 @@ app/src/main/java/com/example/android/notepad/
     └── RandomWalkDialog.java           # 历史笔记随机抽卡回顾弹窗（还原色卡与富文本、显示“N 天前”、支持换一篇与立即编辑）
 ```
 
-### 1.3 界面布局与资源文件改造清单
+---
+
+### 1.4 界面布局与资源文件改造清单
 
 - **布局文件（`app/src/main/res/layout/`）**：
-  - **新增 `notes_list.xml`**：为 `NotesList` 构建完整页面骨架，包含顶部导航栏（左侧分类抽屉按钮 + 中间横向分类胶囊 + 右侧固定 `#` 标签筛选按钮 / 工作区状态横幅）、热力图单日筛选提示条、多场景动态空状态视图（`@android:id/empty`）、右下角新建悬浮按钮（FAB）与底部 `BatchActionBarView`。
+  - **新增 `notes_list.xml`**：为 `NotesList` 构建完整页面骨架，包含顶部导航栏（左侧分类抽屉按钮 + 中间横向分类胶囊 + 右侧固定 `#` 标签筛选按钮 / 工作区状态横幅）、热力图单日筛选提示条、6 场景动态空状态视图（`@android:id/empty`）、右下角新建悬浮按钮（FAB）与底部 `BatchActionBarView`。
   - **重构 `noteslist_item.xml`**：由原版单个 `TextView` 升级为结构化纸感卡片，包含顶部动态分组头（`text_month_header`）、左侧 4dp 强调色条（`view_card_accent_stripe`）、多选勾选框、标题、2 行正文摘要、底部元信息行（修改时间戳 `text_time` + 分类徽章 + 状态徽章 + 待办进度徽章）、`#标签` 徽章行与右侧 48dp 非抢焦点置顶图钉（`btn_pin`）。
   - **重构 `note_editor.xml`**：由原版单一输入框升级为自定义纯墨顶栏（返回、居中撤销/重做、分享/完成、更多、回收站恢复/彻底删除）、无框元信息行（修改时间与实时字数 + 分类胶囊 + 置顶图钉）、横向多标签管理栏、内联标题与正文编辑区、以及底部三态互斥操作区（空闲悬浮胶囊 Dock / 贴键盘一级快捷条 / 独占式二级面板：格式、外观、插入）。
 - **菜单与视觉资源（`app/src/main/res/menu/`、`drawable/`、`values/`）**：
   - 重构 `list_options_menu.xml`（接入原生 `SearchView` 搜索框、数据统计热力图、随机漫步、批量管理、4 维排序子菜单、本地 JSON 备份与恢复）、`list_context_menu.xml` 与 `editor_options_menu.xml`。
   - 新增 **70+ 个纯原生 Vector Drawable / Shape XML** 矢量图标与圆角背景，新增 `mipmap-anydpi-v26` 自适应桌面图标，新增 `values-v28/styles.xml`（刘海屏 `shortEdges`）与 `values-sw600dp/dimens.xml`（平板大屏弹窗宽度适配）。
 
-### 1.4 数据库表结构与平滑升级方案（Schema v2 → v6）
+---
+
+### 1.5 数据库表结构与平滑升级方案（Schema v2 → v6）
 
 在 `NotePad.java` 与 `NotePadProvider.java` 中，数据库版本从原版 `2` 升级至 **`6`**，数据表 `notes` 由原版 5 列扩展为 **11 列**：
 
@@ -81,11 +165,9 @@ app/src/main/java/com/example/android/notepad/
 | `tags` | `TEXT` | `''` | **改造 v6** | 结构化多标签，以英文逗号分隔存储（如 `"Android,实验"`） |
 | `style_spans` | `TEXT` | `''` | **改造 v6** | WYSIWYG 富文本样式区间 JSON 数组（如 `[{"s":0,"e":6,"t":"H1"}]`） |
 
-**无损升级改造**：原版 `DatabaseHelper.onUpgrade()` 采用 `DROP TABLE IF EXISTS notes` 直接删表重建，会导致用户旧数据全部丢失。改造后改为按 `oldVersion < 3 / 4 / 5 / 6` 顺序依次执行 `ALTER TABLE notes ADD COLUMN ...`（见 `NotePadProvider.java:211-236`），任何旧版本升级至 v6 均完整保留历史笔记。
-
 ---
 
-## 二、基础模块（10 分保底）
+## 二、基础模块（10 分保底，单列置顶）
 
 ### 2.1 笔记列表显示时间戳（5 分）
 
@@ -106,7 +188,7 @@ app/src/main/java/com/example/android/notepad/
 - **数据流转**：编辑器保存写入 `System.currentTimeMillis()` 到 SQLite `modified` 列 → `NotePadProvider.query()` 返回含 `modified` 列的 `Cursor` → `NotesList` 的 `SimpleCursorAdapter.bindView()` 读取长整型毫秒值 → `reusableDate.setTime(modified)` → `timeFormat.format()` 渲染卡片时间戳，并联动 `monthFormat.format()` 渲染月份分组头。
 
 #### 3. 实现了什么效果
-- **添加了什么**：每张笔记卡片左下角直观显示精确到分钟的最后修改时间（格式如 `2026.11.27 06:20`）；按修改时间排序时列表自动按月份（如 `November 2026`、`October 2026`）插入分组标题头；进入编辑页后顶部元信息栏同步展示修改时间与实时字数（如 `2026.11.27 06:20 · 151 字`）。
+- **添加了什么**：每张笔记卡片左下角直观显示精确到分钟的最后修改时间（格式如 `2026.11.27 07:45`）；按修改时间排序时列表自动按月份（如 `November 2026`、`October 2026`）插入分组标题头；进入编辑页后顶部元信息栏同步展示修改时间与实时字数（如 `2026.11.27 06:20 · 151 字`）。
 - **删掉了什么**：废弃了原版只显示一行孤立标题、无法分辨笔记新旧的简陋列表项样式。
 
 #### 4. 核心代码块 + 解释
@@ -148,7 +230,7 @@ if (position == 0) {
 #### 5. 运行页面截图
 
 <p align="center">
-  <img src="docs/screenshots/01-list-timestamp-and-month.png" width="320" alt="笔记列表显示时间戳与月份分组头" />
+  <img src="docs/screenshots/01-list-timestamp-and-month.png" width="310" alt="笔记列表显示时间戳与月份分组头" />
 </p>
 
 ---
@@ -171,7 +253,7 @@ if (position == 0) {
   4. **关键词暖黄高亮与专属空状态**：列表项绑定时调用 `SearchHighlightHelper.highlight()`，利用 `String.regionMatches(true, ...)` 对命中词进行大小写不敏感匹配，施加 `#FFF4D9` 暖黄背景与深墨粗体；当无匹配结果时，`updateEmptyState()` 自动将 `@android:id/empty` 切换为“未找到匹配的笔记”提示。
 
 #### 3. 实现了什么效果
-- **添加了什么**：顶栏一键展开的纸墨风搜索框；输入关键词即刻跨标题、正文、标签联合检索；列表卡片中所有命中的关键词片段自动呈现暖黄底色+加粗高亮；无结果时显示清晰空状态提示；点击清空或返回键无损恢复原列表。
+- **添加了什么**：顶栏一键展开的纸墨风搜索框；输入关键词即刻跨标题、正文、标签联合检索；列表卡片中所有命中的关键词片段自动呈现暖黄底色+加粗高亮；无结果时显示清晰空状态插画与提示文案；点击清空或返回键无损恢复原列表。
 - **删掉了什么**：无需跳转到额外的独立搜索 Activity，把原本占用顶栏空间的“新建笔记”按钮移至右下角悬浮按钮（FAB），让顶栏专注服务于检索。
 
 #### 4. 核心代码块 + 解释
@@ -223,9 +305,9 @@ return (spannable != null) ? spannable : text;
 
 #### 5. 运行页面截图
 
-<p align="center">
-  <img src="docs/screenshots/02-search-highlight.png" width="320" alt="笔记标题与内容搜索及关键词暖黄高亮" />
-</p>
+| 按标题与正文联合搜索（命中词暖黄加粗高亮） | 搜索无匹配结果（专属空状态提示） |
+| :---: | :---: |
+| <img src="docs/screenshots/02-search-highlight.png" width="290" alt="笔记标题与正文搜索及关键词暖黄高亮" /> | <img src="docs/screenshots/10-search-empty-state.png" width="290" alt="搜索无匹配结果专属空状态" /> |
 
 ---
 
@@ -338,9 +420,9 @@ public static String buildExactTagSelectionArg(String tag) {
 
 #### 5. 运行页面截图
 
-| 左侧滑出「笔记分类」管理抽屉 | 顶栏分类胶囊与右侧 `#` 标签筛选浮层 |
-| :---: | :---: |
-| <img src="docs/screenshots/04-notebook-drawer.png" width="290" alt="左侧滑出笔记分类抽屉" /> | <img src="docs/screenshots/05-tag-filter-popup.png" width="290" alt="顶栏分类胶囊与右侧标签筛选浮层" /> |
+| 左侧滑出「笔记分类」抽屉 | 顶栏分类胶囊与 `#` 标签筛选浮层 | 编辑页「选择分类」纸墨弹窗 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/04-notebook-drawer.png" width="230" alt="左侧滑出笔记分类抽屉" /> | <img src="docs/screenshots/05-tag-filter-popup.png" width="230" alt="顶栏分类胶囊与右侧标签筛选浮层" /> | <img src="docs/screenshots/11-editor-category-picker.png" width="230" alt="编辑页选择分类弹窗" /> |
 
 ---
 
@@ -406,9 +488,9 @@ if (offsetInLine >= 0 && offsetInLine <= 2 && lineStart < text.length()) {
 
 #### 5. 运行页面截图
 
-<p align="center">
-  <img src="docs/screenshots/06-editor-richtext-and-todo.png" width="320" alt="所见即所得富文本排版、待办清单与底部格式面板" />
-</p>
+| WYSIWYG 富文本、待办清单与底部「格式」面板 | 编辑器信纸横线底纹与底部外观面板 |
+| :---: | :---: |
+| <img src="docs/screenshots/06-editor-richtext-and-todo.png" width="290" alt="所见即所得富文本排版、待办清单与底部格式面板" /> | <img src="docs/screenshots/03-ui-paper-theme-and-pattern.png" width="290" alt="编辑器信纸底纹与外观面板" /> |
 
 ---
 
@@ -426,10 +508,10 @@ if (offsetInLine >= 0 && offsetInLine <= 2 && lineStart < text.length()) {
   1. **三态工作区与软删除保护**：利用 Schema v5 `status` 列划分**活跃（`0`）、已归档（`1`）、最近删除（`2`）**三个独立工作区。常规删除操作只将 `status` 更新为 `2`（同时将 `is_pinned` 置 `0`）移入「最近删除」；在「最近删除」中点开笔记会自动进入**只读保护模式**（禁止键盘编辑，顶栏仅展示“恢复”与“彻底删除”按钮），支持单条恢复或一键清空回收站。
   2. **一键置顶与焦点安全**：在 `noteslist_item.xml` 卡片右侧增加 48dp 置顶图钉按钮，显式声明 `android:focusable="false"`（确保图钉可独立点击的同时绝不抢夺 `ListView` 整卡点击进入编辑器的焦点）；活跃空间查询默认按 `is_pinned DESC, <二级排序>` 排序，使置顶笔记始终聚合在顶部「置顶笔记」分组下。
   3. **底部悬浮胶囊批量操作坞（`BatchActionBarView`）**：长按任意卡片（或从菜单点击“批量管理”）进入多选模式，卡片左侧滑出勾选框、边框加粗为 2dp 深墨色，列表底部弹出 `BatchActionBarView`，实时显示“已选 N 项”，支持**全选/反选、批量归档（在归档/回收站下自动变为批量恢复）、批量修改卡片配色（弹出 3×2 色卡面板）、批量删除**。
-  4. **4 维排序与配色分组头**：溢出菜单新增“排序方式”子菜单，支持**按修改时间、按创建时间、按标题（支持中文 Collator 本地化排序）、按卡片配色分组** 4 种维度。
+  4. **4 维排序与配色分组头**：溢出菜单新增“排序方式”子菜单，支持**按修改时间、按创建时间、按标题（支持中文 Collator 本地化排序）、按卡片配色分组** 4 种维度；切换为按配色排序时，列表自动插入带彩色圆点的分组头（如 `● 护眼绿`、`● 雾霭紫`）。
 
 #### 3. 实现了什么效果
-- **添加了什么**：卡片右侧一键置顶图钉与顶部「置顶笔记」专属分组；长按卡片呼出底部深墨色圆角胶囊批量操作坞；侧边抽屉可随时切换到「已归档」和「最近删除」回收站空间（顶部带空间篇数提示横幅与“返回全部笔记”快捷按钮）；4 种列表排序规则自由切换。
+- **添加了什么**：卡片右侧一键置顶图钉与顶部「置顶笔记」专属分组；长按卡片呼出底部深墨色圆角胶囊批量操作坞；侧边抽屉可随时切换到「已归档」和「最近删除」回收站空间（顶部带空间篇数提示横幅与“返回全部笔记”快捷按钮）；4 种列表排序规则与彩色分组头自由切换。
 - **删掉了什么**：消除了原版一点删除就永久丢失数据的风险，省去了多条笔记需要逐个改色、归档或删除的繁琐操作。
 
 #### 4. 核心代码块 + 解释
@@ -464,21 +546,21 @@ performQuery(mCurrentFilter);
 
 #### 5. 运行页面截图
 
-| 置顶分组与底部悬浮胶囊批量操作坞 | 「最近删除」回收站工作区与恢复保护 |
-| :---: | :---: |
-| <img src="docs/screenshots/07-batch-action-and-pinned.png" width="290" alt="置顶笔记分组与底部批量操作坞" /> | <img src="docs/screenshots/08-recycle-bin-workspace.png" width="290" alt="最近删除回收站工作区" /> |
+| 置顶分组与底部胶囊批量操作坞 | 「最近删除」回收站工作区 | 4 维排序之按卡片配色分组头 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/07-batch-action-and-pinned.png" width="230" alt="置顶笔记分组与底部批量操作坞" /> | <img src="docs/screenshots/08-recycle-bin-workspace.png" width="230" alt="最近删除回收站工作区" /> | <img src="docs/screenshots/12-sort-by-color-grouping.png" width="230" alt="按卡片配色分组排序" /> |
 
 ---
 
-### 3.5 其他已实现扩展功能速览（数据统计热力图 / 长图分享 / 随机漫步 / JSON 备份）
+### 3.5 进阶扩展功能（数据统计热力图 / 离屏长图分享 / 随机漫步 / JSON 备份恢复）
 
-除上述 4 项核心扩展外，仓库中还完整实现了以下 4 项实用扩展功能：
+除上述 4 项重点模块外，本项目还完整实现了另外 4 项实用扩展功能：
 
 | 扩展功能 | 涉及核心文件 | 实现逻辑与最终效果 |
 | :--- | :--- | :--- |
 | **1. 数据统计与 16×7 记录热力图** | `data/NoteStatsHelper.java`<br>`widget/HeatmapView.java`<br>`widget/InsightsHeatmapDialog.java`<br>`NotesList.java` | 扫描有效笔记计算 **累计笔记、累计字数、连续记录天数（Streak）、待办完成率** 4 项指标；`HeatmapView` 继承原生 `View` 预分配所有 `Paint`/`RectF`（`onDraw` 零内存分配）绘制最近 112 天（16 周 × 7 天）翡翠绿 5 阶矩阵，支持点按任意日期格一键反筛当天笔记。 |
-| **2. 720px 离屏长图渲染与零依赖分享** | `util/NoteCardRenderer.java`<br>`util/NoteShareHelper.java`<br>`NotePadProvider.java` (`openFile`) | 支持 **分享长图 / 分享纯文本 / 复制剪贴板**；`NoteCardRenderer` 基于 `Bitmap + Canvas + StaticLayout` 离屏绘制 720px 高清信纸长图（含 8000px 截断与 `RGB_565` OOM 降级保护）；通过重写 `NotePadProvider.openFile()` 响应 `content://.../share_image/#` 只读文件流，无需引入 AndroidX `FileProvider` 即可跨进程调起系统分享。 |
-| **3. 随机漫步历史笔记回顾** | `widget/RandomWalkDialog.java`<br>`NotesList.java` | 从活跃与归档库（排除回收站并避开上一篇）随机抽取历史笔记，按原纸张色卡与完整富文本 Span 渲染为回顾卡片並显示“N 天前”，支持「换一篇」连续漫步或「立即编辑」。 |
+| **2. 720px 离屏长图渲染与零依赖分享** | `util/NoteCardRenderer.java`<br>`util/NoteShareHelper.java`<br>`NotePadProvider.java` (`openFile`) | 支持 **分享便签长图 / 分享纯文本 / 复制剪贴板**；`NoteCardRenderer` 基于 `Bitmap + Canvas + StaticLayout` 离屏绘制 720px 高清信纸长图（含 8000px 截断与 `RGB_565` OOM 降级保护）；通过重写 `NotePadProvider.openFile()` 响应 `content://.../share_image/#` 只读文件流，无需引入 AndroidX `FileProvider` 即可跨进程调起系统分享。 |
+| **3. 随机漫步历史笔记回顾** | `widget/RandomWalkDialog.java`<br>`NotesList.java` | 从活跃与归档库（排除回收站并避开上一篇）随机抽取历史笔记，按原纸张色卡与完整富文本 Span 渲染为回顾卡片并显示“N 天前”，支持「换一篇」连续漫步或「立即编辑」。 |
 | **4. 本地 JSON 全量备份与幂等合并恢复** | `data/BackupRestoreHelper.java`<br>`NotesList.java` | 基于原生 `org.json` 将全库 11 列导出为 Schema v6 JSON 备份文件（`notepad_backup.json`）；恢复时向后兼容 v4/v5 旧备份，按 `created + title` 联合键查找既有记录，存在则更新、不存在则插入，实现**不清空现有笔记的无损幂等合并恢复**。 |
 
 #### 零 `FileProvider` 跨进程分享长图核心代码（`NotePadProvider.java:677-698`）
@@ -508,19 +590,28 @@ public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundEx
 
 > **代码解释**：在纯原生 SDK（无 AndroidX `FileProvider`）且 `targetSdk 36` 严禁裸露 `file://` URI 的约束下，通过扩展 `NotePadProvider.openFile()` 暴露 `content://com.google.provider.NotePad/share_image/<id>` 只读流，既通过 `Long.parseLong()` 杜绝了路径穿越风险，又让系统分享面板能安全读取渲染好的便签长图。
 
-#### 数据统计与记录热力图运行截图
+#### 进阶扩展功能运行页面截图
 
-<p align="center">
-  <img src="docs/screenshots/09-insights-heatmap.png" width="320" alt="数据统计与16x7记录热力图弹窗" />
-</p>
+| 数据统计与 16×7 记录热力图 | 随机漫步历史笔记抽卡回顾 |
+| :---: | :---: |
+| <img src="docs/screenshots/09-insights-heatmap.png" width="290" alt="数据统计与16x7记录热力图弹窗" /> | <img src="docs/screenshots/13-random-walk-review.png" width="290" alt="随机漫步历史笔记抽卡回顾弹窗" /> |
+
+| 多渠道分享（长图 / 纯文本 / 剪贴板） | 本地 JSON 全量备份与幂等合并恢复 |
+| :---: | :---: |
+| <img src="docs/screenshots/14-share-and-long-image.png" width="290" alt="便签长图与纯文本多渠道分享弹窗" /> | <img src="docs/screenshots/15-backup-and-restore.png" width="290" alt="本地JSON全量备份与合并恢复弹窗" /> |
 
 ---
 
-## 四、构建与自动化测试验证
+## 四、运行方法与自动化测试记录
 
-本工程包含 **4 个 JUnit 3 仪器测试类（共 4,773 行测试代码）**，位于 `app/src/androidTest/java/com/example/android/notepad/`（覆盖 `NotePadProviderTest` 数据契约与 v2→v6 无损升级、`NotePadActivityTest` 列表搜索/分类/标签/生命周期、`NoteEditorTest` 富文本/待办/撤销重做、`TitleEditorTest`）。
+### 4.1 运行方法
 
-在项目根目录下可执行以下命令进行编译、静态检查与实机/模拟器自动化测试：
+#### 方式一：Android Studio 图形化运行
+1. 打开 Android Studio，选择 `File → Open`，选中本项目根目录 `NotePad`；
+2. 等待 Gradle Sync 自动完成（首次同步请确保 `local.properties` 中的 `sdk.dir` 指向本机 Android SDK 路径）；
+3. 启动任意 Android 6.0+（API 23+）模拟器或连接真机，点击顶部 **Run (`Shift + F10`)** 即可安装运行。
+
+#### 方式二：命令行构建、静态检查与自动化测试
 
 ```powershell
 # 1. 离线全量质量门禁（编译 Debug APK + 编译 AndroidTest 测试源码 + 运行 Lint 检查）
@@ -529,6 +620,48 @@ public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundEx
 # 2. 安装 Debug 包到已连接的模拟器或真机
 .\gradlew.bat installDebug
 
-# 3. 在已连接设备/模拟器上运行全量 JUnit 3 仪器自动化测试
+# 3. 在已连接设备/模拟器上运行全量 JUnit 3 仪器自动化测试（共 4,773 行测试代码）
 .\gradlew.bat connectedDebugAndroidTest
 ```
+
+### 4.2 功能与自动化测试验证记录
+
+测试在 **Android 16（API 36）Pixel 8 模拟器** 上结合实机交互与 `app/src/androidTest/` 下的 4 个 JUnit 3 仪器测试类（`NotePadProviderTest`、`NotePadActivityTest`、`NoteEditorTest`、`TitleEditorTest`）完成验证：
+
+| 编号 | 测试模块 | 操作步骤 / 测试用例 | 预期结果 | 结果 |
+| :---: | :--- | :--- | :--- | :---: |
+| 1 | **时间戳与月份分组** | 新建并修改不同月份的笔记，返回主列表观察 | 卡片左下角显示 `yyyy.MM.dd HH:mm` 修改时间，跨月自动显示 `November 2026` 等分组头 | ✅ 通过 |
+| 2 | **标题/正文/标签搜索** | 点击顶栏搜索图标输入 `Android` | 200ms 防抖过滤，同时匹配标题、正文和标签，命中词呈现暖黄底色+粗体高亮 | ✅ 通过 |
+| 3 | **搜索无结果与还原** | 输入不存在的词 `NotFoundXYZ`，随后点击清空/关闭 | 无结果时切换“未找到匹配的笔记”空状态视图；清空后无损恢复全量列表 | ✅ 通过 |
+| 4 | **6 色信纸与 3 种底纹** | 在编辑页展开底部「外观」面板切换配色与横线/点阵底纹 | 编辑页背景与书写底纹即时切换，返回列表后卡片底色与左侧 4dp 强调色条同步更新 | ✅ 通过 |
+| 5 | **侧滑分类抽屉管理** | 点击左上角分类按钮滑出抽屉，新建/切换分类或长按删除 | 抽屉跟手滑出并显示各分类实时篇数，切换后顶栏分类胶囊与列表同步过滤 | ✅ 通过 |
+| 6 | **结构化多标签精确筛选** | 为笔记添加 `#Android` `#实验`，在主界面右上角点 `#` 筛选 | 逗号边界 SQL 精确命中包含目标标签的笔记，不会误命中前缀相似词 | ✅ 通过 |
+| 7 | **WYSIWYG 富文本持久化** | 在编辑页设置大标题、加粗、暖黄高亮、引用块后退出重进 | `note` 列保持干净纯文本，`style_spans` JSON 准确反序列化还原全部 11 种样式 | ✅ 通过 |
+| 8 | **待办清单点按与续行** | 在正文点按 `☐` 复选框，并在待办行末尾按回车 | 点按即切换为 `☑` 并叠加浅灰删除线；回车自动续接下一行 `☐ `，列表显示 `☑ 2/3` 徽章 | ✅ 通过 |
+| 9 | **50 步防抖撤销与重做** | 连续输入文字并切换格式，依次点击顶栏撤销 `↶` 与重做 `↷` | 文本与富文本 Span 状态按操作步进精准回退与重放，按钮可用态实时同步 | ✅ 通过 |
+| 10 | **一键置顶与 4 维排序** | 点击卡片右侧图钉；在菜单切换修改时间/创建时间/标题/配色排序 | 置顶卡片固定在顶部「置顶笔记」分组；按配色排序时自动生成 `● 护眼绿` 等彩色分组头 | ✅ 通过 |
+| 11 | **软删除与只读回收站** | 删除笔记后从侧边抽屉进入「最近删除」，点开笔记并执行恢复 | 删除仅将 `status` 置为 `2`；回收站内打开笔记为只读态，点击恢复后回到原活跃分类 | ✅ 通过 |
+| 12 | **底部胶囊批量操作坞** | 长按列表卡片勾选多项，测试批量换色、批量归档与批量删除 | 底部弹出 `BatchActionBarView` 实时显示已选数量，批量操作一次性更新并刷新列表 | ✅ 通过 |
+| 13 | **记录热力图与按日反筛** | 打开菜单「数据统计与热力图」，点选绿色日期格筛选当天笔记 | 准确显示 4 维统计指标与 16×7 矩阵，点击筛选后主列表仅展示当日创建或修改的笔记 | ✅ 通过 |
+| 14 | **离屏长图分享与 JSON 备份** | 测试导出便签长图、随机漫步抽卡、本地 JSON 备份与合并恢复 | `NotePadProvider#openFile` 正常输出只读 PNG 流；JSON 备份恢复按 `created+title` 无损合并 | ✅ 通过 |
+| 15 | **数据库 v2→v6 无损迁移** | 运行 `NotePadProviderTest` 模拟 v2/v3/v4/v5 旧库升级至 v6 | `ALTER TABLE` 增量补齐新列，历史记录与默认值 100% 保留，零数据丢失 | ✅ 通过 |
+
+---
+
+## 五、说明与诚实边界
+
+1. **纯原生 Platform SDK 工程约束**：本项目严格只使用 Android Platform SDK 原生 API（`android.app.Activity`、`ListView`、`SimpleCursorAdapter`、`ContentProvider`、`SQLiteOpenHelper`、`Canvas`、`org.json`），**未引入** AndroidX、AppCompat、Material 3 组件库、RecyclerView 或 Room。
+2. **统一浅色纸墨主题（未做深色模式）**：全应用围绕护眼浅色纸墨视觉体系（`#F7F7F8` 纸面底色 + 6 套柔和信纸色卡）深度打磨，未配置 `values-night` 深色模式，亦未加载外部第三方 `.ttf` 字体文件。
+3. **本地存储与备份说明**：笔记数据保存在应用私有 SQLite 数据库 `note_pad.db` 中，JSON 备份默认导出至应用私有文件目录 `notepad_backup.json`（无需申请敏感外部存储权限），卸载应用前可通过备份功能导出留存。
+4. **模拟器时区说明**：`docs/screenshots/` 下的 15 张运行截图均采集自 Android 16（API 36）Pixel 8 模拟器，列表时间戳按模拟器系统时区格式化展示。
+5. **功能范围边界**：本项目聚焦于文本知识记录、富文本排版、待办清单、分类标签组织、生命周期保护与数据统计分享，未涉及语音识别、OCR 扫描或音视频附件存储。
+
+---
+
+## 六、参考资料
+
+- 课程原版 NotePad 源码仓库：<https://github.com/fjnu-cse/NotePad>
+- NotePad 源码深度分析：<https://blog.csdn.net/llfjfz/article/details/67638499>
+- Android 官方文档 —— 数据存储概览：<https://developer.android.google.cn/guide/topics/data/data-storage>
+- Android 官方文档 —— 使用 SQLite 保存数据：<https://developer.android.google.cn/training/data-storage/sqlite>
+- Android 官方文档 —— ContentProvider 基础与创建：<https://developer.android.google.cn/guide/topics/providers/content-provider-basics>
