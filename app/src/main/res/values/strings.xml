@@ -47,7 +47,7 @@
     <string name="nothing_to_save">内容为空，已忽略保存</string>
 
     <!-- Date and time formats (preserved) -->
-    <string name="month_header_format">MMMM yyyy</string>
+    <string name="month_header_format">yyyy年M月</string>
     <string name="date_time_format">yyyy.MM.dd HH:mm</string>
 
     <!-- Empty state strings -->

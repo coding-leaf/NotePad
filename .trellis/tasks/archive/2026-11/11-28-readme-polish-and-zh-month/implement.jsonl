@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Pure Platform SDK constraints, string localization rules, and Gradle quality gates"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Code style, testing conventions, and Lint compliance for NotePad Java and androidTest"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Module layout and resource/docs path conventions"}
+{"file": ".trellis/spec/guides/index.md", "reason": "Pre-modification search rule and thinking checklist"}
+{"file": ".trellis/tasks/11-28-readme-polish-and-zh-month/research/locale-and-screenshots-audit.md", "reason": "Verified root cause (strings.xml:50), exact 7 screenshots to recapture, AVD DB ordering caveat, and .gitignore APK blocker"}

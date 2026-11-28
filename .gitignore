@@ -14,6 +14,7 @@ captures/
 .cxx/
 *.aab
 *.apk
+!docs/NotePad-debug.apk
 output-metadata.json
 
 # IntelliJ

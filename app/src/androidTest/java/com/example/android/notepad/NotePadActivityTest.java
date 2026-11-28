@@ -44,6 +44,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 
 /**
@@ -1423,6 +1424,91 @@ public class NotePadActivityTest extends ActivityInstrumentationTestCase2<NotesL
         for (String preset : presets) {
             assertFalse("预设分类不应残留装饰性 Emoji: " + preset, containsDecorativeEmoji(preset));
         }
+    }
+
+    /**
+     * 校验默认按修改时间排序时，未置顶活跃笔记的月份分组头统一渲染为中文 {@code yyyy年M月} 格式，
+     * 避免在英文系统语言下出现 {@code November 2026} 等英文月份头，同时验证同月去重与跨月无补零展示。
+     */
+    public void testMonthHeaderUsesChineseFormat() throws Throwable {
+        final NotesList activity = getActivity();
+        final ContentResolver resolver = activity.getContentResolver();
+        resolver.delete(NotePad.Notes.CONTENT_URI, null, null);
+
+        Calendar novMidCal = Calendar.getInstance();
+        novMidCal.set(2026, Calendar.NOVEMBER, 15, 12, 0, 0);
+        novMidCal.set(Calendar.MILLISECOND, 0);
+
+        Calendar novEarlyCal = Calendar.getInstance();
+        novEarlyCal.set(2026, Calendar.NOVEMBER, 5, 12, 0, 0);
+        novEarlyCal.set(Calendar.MILLISECOND, 0);
+
+        Calendar sepCal = Calendar.getInstance();
+        sepCal.set(2026, Calendar.SEPTEMBER, 10, 12, 0, 0);
+        sepCal.set(Calendar.MILLISECOND, 0);
+
+        ContentValues vNovMid = new ContentValues();
+        vNovMid.put(NotePad.Notes.COLUMN_NAME_TITLE, "NovemberMidNote");
+        vNovMid.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body Nov 15");
+        vNovMid.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 0);
+        vNovMid.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        vNovMid.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, novMidCal.getTimeInMillis());
+        resolver.insert(NotePad.Notes.CONTENT_URI, vNovMid);
+
+        ContentValues vNovEarly = new ContentValues();
+        vNovEarly.put(NotePad.Notes.COLUMN_NAME_TITLE, "NovemberEarlyNote");
+        vNovEarly.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body Nov 5");
+        vNovEarly.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 0);
+        vNovEarly.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        vNovEarly.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, novEarlyCal.getTimeInMillis());
+        resolver.insert(NotePad.Notes.CONTENT_URI, vNovEarly);
+
+        ContentValues vSep = new ContentValues();
+        vSep.put(NotePad.Notes.COLUMN_NAME_TITLE, "SeptemberNote");
+        vSep.put(NotePad.Notes.COLUMN_NAME_NOTE, "Body Sep 10");
+        vSep.put(NotePad.Notes.COLUMN_NAME_IS_PINNED, 0);
+        vSep.put(NotePad.Notes.COLUMN_NAME_STATUS, NotePad.Notes.STATUS_ACTIVE);
+        vSep.put(NotePad.Notes.COLUMN_NAME_MODIFICATION_DATE, sepCal.getTimeInMillis());
+        resolver.insert(NotePad.Notes.CONTENT_URI, vSep);
+
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                activity.performQuery(null);
+            }
+        });
+        getInstrumentation().waitForIdleSync();
+        assertEquals(3, activity.getListAdapter().getCount());
+
+        final ListView listView = activity.getListView();
+        runTestOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                View row0 = activity.getListAdapter().getView(0, null, listView);
+                View row1 = activity.getListAdapter().getView(1, null, listView);
+                View row2 = activity.getListAdapter().getView(2, null, listView);
+
+                TextView h0 = (TextView) row0.findViewById(R.id.text_month_header);
+                TextView h1 = (TextView) row1.findViewById(R.id.text_month_header);
+                TextView h2 = (TextView) row2.findViewById(R.id.text_month_header);
+
+                assertNotNull("首条未置顶笔记应包含月份分组头控件", h0);
+                assertEquals(View.VISIBLE, h0.getVisibility());
+                assertEquals("2026年11月", h0.getText().toString());
+                assertFalse("月份分组头不应渲染为英文格式",
+                        "November 2026".equals(h0.getText().toString()));
+                assertFalse("月份分组头不应残留装饰性 Emoji",
+                        containsDecorativeEmoji(h0.getText().toString()));
+
+                assertNotNull("同月相邻项应包含月份分组头控件", h1);
+                assertEquals("同月相邻笔记不应重复显示月份分组头", View.GONE, h1.getVisibility());
+
+                assertNotNull("跨月笔记应包含月份分组头控件", h2);
+                assertEquals(View.VISIBLE, h2.getVisibility());
+                assertEquals("2026年9月", h2.getText().toString());
+            }
+        });
+        getInstrumentation().waitForIdleSync();
     }
 
     private static List<TextView> collectTextViews(View root) {

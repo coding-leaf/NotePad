@@ -132,6 +132,14 @@ On Android 15/16 (`targetSdk >= 35`), Edge-to-Edge is enforced by the system. Al
    - **Localized Typing Work**: Use `TodoHelper.applyTodoCompletedSpans(editable, start, end)` in `TextWatcher`, narrow `RichTextSpanHelper.isStyleActive()` to the local cursor/line range, skip hidden format-panel button refreshes during plain typing, and dedup `setPadding` via `setPaddingIfChanged(...)` in `UiInsetsHelper.applyEditorRootInsets()`.
    - **`BitmapShader` & Test Lifecycle**: In `LinedEditText.onDetachedFromWindow()`, null both `mDotTileBitmap` and `mDotShader` when recycling so re-attach safely recreates the tile. In `NoteEditorTest.tearDown()`, await `mLaunchedActivity.isDestroyed()` to prevent delayed `onPause()` writes from racing the next test's fresh SQLite row `_id=1`.
 
+### 2.11 Locale-Independent Chinese Date Patterns & Demo Asset Contracts
+- **Chinese Date/Month Patterns (`strings.xml`)**: For Chinese-first UI headers formatted via `new SimpleDateFormat(pattern, Locale.getDefault())`, use numeric fields with explicit Chinese literals (e.g., `yyyy年M月` in `R.string.month_header_format`, `yyyy.MM.dd HH:mm` in `R.string.date_time_format`) rather than locale-sensitive word tokens such as `MMMM yyyy`.
+  - **Wrong**: `<string name="month_header_format">MMMM yyyy</string>` → emits English `November 2026` on `en_US` AVDs and month-first `十一月 2026` on `zh_CN`.
+  - **Correct**: `<string name="month_header_format">yyyy年M月</string>` → deterministically renders `2026年11月` / `2026年9月` across locales and satisfies `NotePadActivityTest#testMonthHeaderUsesChineseFormat`.
+- **AVD Demo DB Ordering & Deliverable APK**:
+  - `connectedDebugAndroidTest` clears `notes` in `setUp()`/`tearDown()`. When refreshing `docs/screenshots/*.png` on an AVD, always install via `adb install -r` and capture screenshots **before** executing `connectedDebugAndroidTest`.
+  - `.gitignore` ignores `*.apk` globally with an explicit `!docs/NotePad-debug.apk` whitelist; keep `docs/NotePad-debug.apk` SHA-256 identical to the latest `app/build/outputs/apk/debug/app-debug.apk` whenever shipping a release/doc update.
+
 ---
 
 ## 3. Testing Requirements
