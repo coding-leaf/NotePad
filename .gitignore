@@ -33,3 +33,7 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Reference student repositories (local only)
+reference_repos/
+
